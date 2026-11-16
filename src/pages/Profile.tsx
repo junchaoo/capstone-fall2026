@@ -2,11 +2,13 @@ import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { summarizePositions } from './profilePositions';
 import './Profile.css';
 
 type JsonRecord = Record<string, unknown>;
 
 type ProfileMatch = {
+  id: string;
   champion: string;
   championIcon: string | null;
   role: string;
@@ -14,8 +16,17 @@ type ProfileMatch = {
   duration: string;
   kda: string;
   cs: string;
+  csPerMin: number | null;
+  vision: number | null;
+  runes: string[];
   won: boolean | null;
 };
+
+type RankQueue = { tier: string; rank: string; lp: number; wins: number; losses: number; winrate: number };
+type RankData = { solo_duo: RankQueue; flex: RankQueue };
+type Teammate = { puuid: string; game_name: string; tag_line: string; games_together: number; wins: number; losses: number; win_rate: number; frequent_champion: string; profileIcon: string | null };
+type TimelineEvent = { minute: number; description: string };
+type LoadState<T> = { status: 'idle' | 'loading' | 'ready' | 'error'; data?: T };
 
 type ProfileChampion = {
   name: string;
@@ -40,6 +51,12 @@ type ProfileData = {
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000')
   .replace(/\/+$/, '');
 const PROFILE_MATCH_LIMIT = 20;
+const RANK_EMBLEM_BASE = 'https://raw.githubusercontent.com/Its-Haze/league-assets/0f63033eb4b45daf9073dc12bd335f3b1de8f2ec/ranked_emblems';
+const RANK_EMBLEMS: Record<string, string> = {
+  IRON: 'Iron', BRONZE: 'Bronze', SILVER: 'Silver', GOLD: 'Gold',
+  PLATINUM: 'Platinum', EMERALD: 'Emerald', DIAMOND: 'Diamond',
+  MASTER: 'Master', GRANDMASTER: 'Grandmaster', CHALLENGER: 'Challenger',
+};
 
 function asRecord(value: unknown): JsonRecord | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -72,7 +89,7 @@ function metric(record: JsonRecord | null, keys: string[]): number | null {
 
 function formatPercent(value: number | null): string {
   if (value === null) return '—';
-  return `${(value <= 1 ? value * 100 : value).toFixed(1)}%`;
+  return `${(value * 100).toFixed(1)}%`;
 }
 
 function formatDuration(value: unknown): string {
@@ -118,6 +135,7 @@ function parseMatch(value: unknown): ProfileMatch | null {
   ]);
 
   return {
+    id: typeof match.match_id === 'string' ? match.match_id : '',
     champion:
       typeof champion === 'string'
         ? champion
@@ -125,7 +143,7 @@ function parseMatch(value: unknown): ProfileMatch | null {
           ? championName
           : 'Unknown champion',
     championIcon: typeof championIcon === 'string' && championIcon.trim() ? championIcon : null,
-    role: String(firstValue(match, ['role', 'team_position', 'teamPosition', 'lane']) ?? '—'),
+    role: String(firstValue(match, ['role_played', 'role', 'team_position', 'teamPosition', 'lane']) ?? '—'),
     result:
       won !== null
         ? won
@@ -137,9 +155,15 @@ function parseMatch(value: unknown): ProfileMatch | null {
     duration: formatDuration(duration),
     kda: formatKda(kills, deaths, assists),
     cs:
-      metric(match, ['total_minions_killed', 'totalMinionsKilled', 'cs']) === null
+      metric(match, ['cs_total', 'total_minions_killed', 'totalMinionsKilled', 'cs']) === null
         ? '—'
-        : `${metric(match, ['total_minions_killed', 'totalMinionsKilled', 'cs'])} CS`,
+        : `${metric(match, ['cs_total', 'total_minions_killed', 'totalMinionsKilled', 'cs'])} CS`,
+    csPerMin: metric(match, ['cs_per_min']),
+    vision: metric(match, ['vision_score']),
+    runes: Array.isArray(match.runes) ? match.runes.map((raw: unknown) => {
+      const rune = asRecord(raw);
+      return typeof rune?.name === 'string' ? rune.name : typeof rune?.id === 'number' ? `ID ${rune.id}` : '—';
+    }) : ['—', '—', '—'],
     won,
   };
 }
@@ -174,7 +198,8 @@ function parseChampions(value: unknown): ProfileChampion[] {
     if (!entryData || typeof name !== 'string') return [];
     const games =
       metric(entryData, ['games', 'games_played', 'gamesPlayed', 'count']) ?? 0;
-    const winRate = metric(entryData, ['win_rate', 'winRate', 'winrate']);
+    const rawWinRate = metric(entryData, ['win_rate', 'winRate', 'winrate']);
+    const winRate = rawWinRate === null ? null : rawWinRate / 100;
     const kda = metric(entryData, ['average_kda', 'avg_kda', 'kda']);
     const icon = firstValue(champion, ['icon']);
     return [{ name, icon: typeof icon === 'string' && icon.trim() ? icon : null, games, winRate, kda }];
@@ -216,6 +241,38 @@ function ChampionIcon({ champion }: { champion: ProfileChampion }) {
         champion.name.charAt(0).toUpperCase()
       )}
     </span>
+  );
+}
+
+function TeammateIcon({ teammate }: { teammate: Teammate }) {
+  const [failedIcon, setFailedIcon] = useState<string | null>(null);
+
+  return (
+    <span className='profile-teammate-icon' aria-hidden='true'>
+      {teammate.profileIcon && teammate.profileIcon !== failedIcon ? (
+        <img src={teammate.profileIcon} alt='' loading='lazy' onError={() => setFailedIcon(teammate.profileIcon)} />
+      ) : (
+        teammate.game_name.charAt(0).toUpperCase() || '?'
+      )}
+    </span>
+  );
+}
+
+function RankSummary({ label, queue }: { label: string; queue: RankQueue }) {
+  const [failedIcon, setFailedIcon] = useState('');
+  const file = RANK_EMBLEMS[queue.tier.toUpperCase()];
+  const icon = file ? `${RANK_EMBLEM_BASE}/${file}.png` : '';
+
+  return (
+    <div className='rank-summary'>
+      {icon && failedIcon !== icon && (
+        <img className='rank-tier-image' src={icon} alt='' onError={() => setFailedIcon(icon)} />
+      )}
+      <div>
+        <h3>{label}: {queue.tier} {queue.rank}</h3>
+        <p>{queue.lp} LP · {queue.wins}W / {queue.losses}L · {queue.winrate.toFixed(1)}% WR</p>
+      </div>
+    </div>
   );
 }
 
@@ -291,7 +348,7 @@ async function loadProfile(
     wins,
     losses,
     winRate:
-      analyticsWinRate ??
+      (analyticsWinRate === null ? null : analyticsWinRate / 100) ??
       (wins !== null && losses !== null && wins + losses > 0
         ? wins / (wins + losses)
         : null),
@@ -313,6 +370,9 @@ function Profile() {
   const [error, setError] = useState('');
   const [profileIcon, setProfileIcon] = useState('');
   const [iconError, setIconError] = useState(false);
+  const [rank, setRank] = useState<LoadState<RankData>>({ status: 'idle' });
+  const [teammates, setTeammates] = useState<LoadState<Teammate[]>>({ status: 'idle' });
+  const [timelines, setTimelines] = useState<Record<string, LoadState<TimelineEvent[]>>>({});
 
   useEffect(() => {
     const controller = new AbortController();
@@ -375,6 +435,106 @@ function Profile() {
     return () => controller.abort();
   }, [profilePuuid]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadExtras() {
+      setRank({ status: 'idle' });
+      setTeammates({ status: 'idle' });
+      setTimelines({});
+      if (!profile) return;
+      const name = encodeURIComponent(profile.gameName);
+      const tag = encodeURIComponent(profile.tagLine);
+      setRank({ status: 'loading' });
+      setTeammates({ status: 'loading' });
+      void fetchJson(`${apiBaseUrl}/api/rank/na1/${name}/${tag}`, controller.signal)
+        .then((response) => {
+          const record = asRecord(response);
+          const solo = asRecord(record?.solo_duo);
+          const flex = asRecord(record?.flex);
+          const parseQueue = (queue: JsonRecord | null): RankQueue => {
+            if (!queue || typeof queue.tier !== 'string' || typeof queue.rank !== 'string'
+              || typeof queue.lp !== 'number' || typeof queue.wins !== 'number'
+              || typeof queue.losses !== 'number' || typeof queue.winrate !== 'number') {
+              throw new Error('Invalid rank response');
+            }
+            return { tier: queue.tier, rank: queue.rank, lp: queue.lp, wins: queue.wins, losses: queue.losses, winrate: queue.winrate };
+          };
+          setRank({ status: 'ready', data: { solo_duo: parseQueue(solo), flex: parseQueue(flex) } });
+        })
+        .catch((reason: unknown) => {
+          if (!controller.signal.aborted) {
+            console.error('Could not load rank:', reason);
+            setRank({ status: 'error' });
+          }
+        });
+      void fetchJson(`${apiBaseUrl}/api/player/na1/${name}/${tag}/premade-stats`, controller.signal)
+        .then((response) => {
+          const record = asRecord(response);
+          if (!Array.isArray(record?.frequent_duos)) throw new Error('Invalid teammates response');
+          const players: Teammate[] = record.frequent_duos.map((item: unknown) => {
+            const player = asRecord(item);
+            if (!player || typeof player.puuid !== 'string' || typeof player.game_name !== 'string'
+              || typeof player.tag_line !== 'string' || typeof player.games_together !== 'number'
+              || typeof player.wins !== 'number' || typeof player.losses !== 'number'
+              || typeof player.win_rate !== 'number' || typeof player.frequent_champion !== 'string') {
+              throw new Error('Invalid teammate');
+            }
+            return { puuid: player.puuid, game_name: player.game_name, tag_line: player.tag_line,
+              games_together: player.games_together, wins: player.wins, losses: player.losses,
+              win_rate: player.win_rate, frequent_champion: player.frequent_champion,
+              profileIcon: typeof player.profile_icon_url === 'string' && player.profile_icon_url.trim() ? player.profile_icon_url : null };
+          });
+          setTeammates({ status: 'ready', data: players });
+        })
+        .catch((reason: unknown) => {
+          if (!controller.signal.aborted) {
+            console.error('Could not load teammates:', reason);
+            setTeammates({ status: 'error' });
+          }
+        });
+      for (const match of profile.matches) {
+        if (!match.id || controller.signal.aborted) continue;
+        setTimelines((previous) => ({ ...previous, [match.id]: { status: 'loading' } }));
+        try {
+          const response = asRecord(await fetchJson(
+            `${apiBaseUrl}/api/match/na1/${encodeURIComponent(match.id)}/timeline/summary`,
+            controller.signal,
+          ));
+          if (!Array.isArray(response?.participants_timeline)) throw new Error('Invalid timeline response');
+          const participant = response.participants_timeline.map(asRecord).find(
+            (entry: JsonRecord | null) => asRecord(entry?.player)?.puuid === profile.puuid,
+          );
+          const timeline = asRecord(participant?.timeline);
+          if (!timeline || !Array.isArray(timeline.item_events) || !Array.isArray(timeline.skill_events)) {
+            throw new Error('Player timeline not found');
+          }
+          const events: TimelineEvent[] = [];
+          for (const raw of timeline.item_events) {
+            const event = asRecord(raw);
+            const item = asRecord(event?.item);
+            if (typeof event?.minute !== 'number' || typeof event.action !== 'string'
+              || typeof item?.name !== 'string') throw new Error('Invalid item event');
+            events.push({ minute: event.minute, description: `${event.action.replace('ITEM_', '').toLowerCase()}: ${item.name}` });
+          }
+          for (const raw of timeline.skill_events) {
+            const event = asRecord(raw);
+            if (typeof event?.minute !== 'number' || typeof event.skill_letter !== 'string') throw new Error('Invalid skill event');
+            events.push({ minute: event.minute, description: `Skill ${event.skill_letter}` });
+          }
+          events.sort((a, b) => a.minute - b.minute);
+          setTimelines((previous) => ({ ...previous, [match.id]: { status: 'ready', data: events } }));
+        } catch (reason: unknown) {
+          if (!controller.signal.aborted) {
+            console.error('Could not load match timeline:', reason);
+            setTimelines((previous) => ({ ...previous, [match.id]: { status: 'error' } }));
+          }
+        }
+      }
+    }
+    void loadExtras();
+    return () => controller.abort();
+  }, [profile]);
+
   const displayName = profile?.gameName ?? gameName;
   const matches = profile?.matches ?? [];
   const champions = profile?.champions ?? [];
@@ -386,6 +546,7 @@ function Profile() {
   const recentLosses = matches.filter((match) => match.won === false).length;
   const recentResults = recentWins + recentLosses;
   const recentWinRate = recentResults ? recentWins / recentResults : null;
+  const positionSummary = summarizePositions(matches.map((match) => match.role));
 
   return (
     <div
@@ -482,8 +643,12 @@ function Profile() {
           <div className='summoner-rank'>
             <div>
               <span className='rank-queue'>RANKED STATUS</span>
-              <h3>Unavailable</h3>
-              <p>Rank data is not provided by the connected API.</p>
+              {rank.status === 'ready' && rank.data ? (
+                <div className='rank-summary-list'>
+                  <RankSummary label='Solo' queue={rank.data.solo_duo} />
+                  <RankSummary label='Flex' queue={rank.data.flex} />
+                </div>
+              ) : <p>{rank.status === 'error' ? 'Could not load rank.' : rank.status === 'loading' ? 'Loading rank…' : 'Rank unavailable.'}</p>}
             </div>
           </div>
         </section>
@@ -527,7 +692,7 @@ function Profile() {
                   <span className='panel-eyebrow'>
                     {isOwnProfile ? 'YOUR FORM' : 'RECENT FORM'}
                   </span>
-                  <h2>Ranked performance</h2>
+                  <h2>Recent performance</h2>
                 </div>
                 <span className='panel-period'>Recent cached games</span>
               </div>
@@ -575,6 +740,26 @@ function Profile() {
                   </div>
                 </div>
               </div>
+              <div className='profile-position-chart' aria-label='Recent match positions'>
+                <h3>Played positions</h3>
+                <p>
+                  {positionSummary.knownGames} of {matches.length} recent games with a known position
+                  {positionSummary.unknownGames > 0 ? ` · ${positionSummary.unknownGames} unavailable` : ''}
+                </p>
+                {positionSummary.knownGames > 0 ? (
+                  <ul>
+                    {positionSummary.positions.map((position) => (
+                      <li key={position.name}>
+                        <span>{position.name}</span>
+                        <span className='profile-position-track' aria-hidden='true'>
+                          <span style={{ width: `${position.percentage}%` }} />
+                        </span>
+                        <span>{position.games} · {position.percentage.toFixed(1)}%</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p>{loading ? 'Loading positions…' : 'No position data available for recent games.'}</p>}
+              </div>
             </section>
 
             <section className='profile-panel match-history-panel' id='matches'>
@@ -589,10 +774,8 @@ function Profile() {
               </div>
               <div className='profile-match-list'>
                 {matches.map((match, index) => (
-                  <article
-                    className={`profile-match-row ${match.won === null ? '' : match.won ? 'match-win' : 'match-loss'}`}
-                    key={`${match.champion}-${index}`}
-                  >
+                  <article className='profile-match-entry' key={match.id || `${match.champion}-${index}`}>
+                    <div className={`profile-match-row ${match.won === null ? '' : match.won ? 'match-win' : 'match-loss'}`}>
                     <div
                       className='profile-champion-icon'
                     >
@@ -607,6 +790,20 @@ function Profile() {
                     <div className='match-kda-info'>
                       <strong>{match.kda}</strong>
                       <span>{match.cs}</span>
+                    </div>
+                    </div>
+                    <div className='profile-match-details'>
+                      <p>CS/min: {match.csPerMin ?? '—'} · Vision: {match.vision ?? '—'} · Runes: {match.runes.join(' / ')}</p>
+                      <details>
+                        <summary>Item &amp; skill timeline</summary>
+                        {timelines[match.id]?.status === 'ready' ? (
+                          timelines[match.id].data?.length ? (
+                            <ol>{timelines[match.id].data?.map((event, eventIndex) => (
+                              <li key={`${event.minute}-${eventIndex}`}>{event.minute} min · {event.description}</li>
+                            ))}</ol>
+                          ) : <p>No item or skill events found.</p>
+                        ) : <p>{timelines[match.id]?.status === 'error' ? 'Timeline unavailable.' : 'Loading timeline…'}</p>}
+                      </details>
                     </div>
                   </article>
                 ))}
@@ -648,12 +845,24 @@ function Profile() {
               </div>
             </section>
 
-            <section className='rank-climb-panel'>
-              <span className='climb-eyebrow'>↗ &nbsp; RANK PROGRESS</span>
-              <h2>Rank data unavailable.</h2>
-              <p>
-                The connected API does not currently return ranked tier or LP.
-              </p>
+            <section className='profile-panel profile-teammates'>
+              <div className='profile-panel-heading'>
+                <div><span className='panel-eyebrow'>RECENT TEAMMATES</span><h2>Frequently played together</h2></div>
+              </div>
+              <p>Same team in at least two recent games; not necessarily a premade group.</p>
+              {teammates.status === 'ready' ? (
+                teammates.data?.length ? <ul>
+                  {teammates.data.map((mate) => (
+                    <li key={mate.puuid}>
+                      <TeammateIcon teammate={mate} />
+                      <div className='profile-teammate-info'>
+                        <Link to={`/profile?gameId=${encodeURIComponent(`${mate.game_name}#${mate.tag_line}`)}`}>{mate.game_name}#{mate.tag_line}</Link>
+                        <span>{mate.games_together} games · {mate.wins}W / {mate.losses}L · {mate.win_rate.toFixed(1)}% WR · {mate.frequent_champion}</span>
+                      </div>
+                    </li>
+                  ))}
+                </ul> : <p>No frequent teammates found.</p>
+              ) : <p>{teammates.status === 'error' ? 'Could not load teammates.' : teammates.status === 'loading' ? 'Loading teammates…' : 'Search for a player to load teammates.'}</p>}
             </section>
           </aside>
         </div>

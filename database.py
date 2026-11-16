@@ -14,6 +14,7 @@ Base = declarative_base()
 
 def migrate_match_record_columns(db_engine):
     columns = {
+        "queue_id": "INTEGER",
         "cs_total": "INTEGER",
         "cs_per_min": "FLOAT",
         "vision_score": "INTEGER",

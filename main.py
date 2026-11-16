@@ -82,6 +82,17 @@ def get_summoner_profile_icon(region: str, puuid: str):
     }
 
 
+def get_match_runes(primary_style, keystone_id, sub_style):
+    return [
+        {"id": rune_id, "name": rune_map.get(rune_id, {}).get("name")}
+        for rune_id, rune_map in (
+            (primary_style, itr.RUNE_MAP),
+            (keystone_id, itr.PERK_MAP),
+            (sub_style, itr.RUNE_MAP),
+        )
+    ]
+
+
 # Stores match details and uses get_item_details() and get_champion_details()
 @app.get("/api/match/{region}/{match_id}/{puuid}/outcome")
 def get_match_outcome(
@@ -118,6 +129,14 @@ def get_match_outcome(
                 "items": get_item_details(raw_items),
                 "game_mode": cached_match.game_mode,
                 "game_duration_seconds": cached_match.game_duration_seconds,
+                "cs_total": cached_match.cs_total,
+                "cs_per_min": cached_match.cs_per_min,
+                "vision_score": cached_match.vision_score,
+                "role_played": cached_match.role_played,
+                "primary_style": cached_match.primary_style,
+                "keystone_id": cached_match.keystone_id,
+                "sub_style": cached_match.sub_style,
+                "runes": get_match_runes(cached_match.primary_style, cached_match.keystone_id, cached_match.sub_style),
             },
         }
 
@@ -142,6 +161,15 @@ def get_match_outcome(
 
         kda_ratio = round((kills + assists) / max(1, deaths), 2)
         raw_items = [s_player[f"item{i}"] for i in range(7)]
+        duration_minutes = max(1.0, info["gameDuration"] / 60.0)
+        lane_cs = s_player.get("totalMinionsKilled")
+        jungle_cs = s_player.get("neutralMinionsKilled")
+        cs_total = lane_cs + jungle_cs if isinstance(lane_cs, int) and isinstance(jungle_cs, int) else None
+        styles = s_player.get("perks", {}).get("styles", [])
+        primary_style = styles[0].get("style") if styles else None
+        selections = styles[0].get("selections", []) if styles else []
+        keystone_id = selections[0].get("perk") if selections else None
+        sub_style = styles[1].get("style") if len(styles) > 1 else None
 
         new_match = models.MatchRecord(
             match_id=match_id,
@@ -156,6 +184,14 @@ def get_match_outcome(
             items_json=json.dumps(raw_items),
             game_mode=info["gameMode"],
             game_duration_seconds=info["gameDuration"],
+            queue_id=info.get("queueId"),
+            cs_total=cs_total,
+            cs_per_min=round(cs_total / duration_minutes, 1) if cs_total is not None else None,
+            vision_score=s_player.get("visionScore"),
+            role_played=s_player.get("individualPosition"),
+            primary_style=primary_style,
+            keystone_id=keystone_id,
+            sub_style=sub_style,
         )
         db.add(new_match)
         db.commit()
@@ -176,6 +212,14 @@ def get_match_outcome(
                 "items": get_item_details(raw_items),
                 "game_mode": new_match.game_mode,
                 "game_duration_seconds": new_match.game_duration_seconds,
+                "cs_total": new_match.cs_total,
+                "cs_per_min": new_match.cs_per_min,
+                "vision_score": new_match.vision_score,
+                "role_played": new_match.role_played,
+                "primary_style": new_match.primary_style,
+                "keystone_id": new_match.keystone_id,
+                "sub_style": new_match.sub_style,
+                "runes": get_match_runes(new_match.primary_style, new_match.keystone_id, new_match.sub_style),
             },
         }
 

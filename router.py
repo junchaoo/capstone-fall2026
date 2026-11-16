@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from database import get_db
 import models
+import itr
 from itr import CORE_QUEUES, get_champion_details, get_item_details, get_rune_details, get_spell_details
 from riotwatcher import LolWatcher, RiotWatcher, ApiError
 import os
@@ -110,7 +111,9 @@ async def get_player_rank_by_riot_id(region: str, game_name: str, tag_line: str)
             headers = {"X-Riot-Token": RIOT_API_KEY}
             url = f"https://{platform_region}.api.riotgames.com/lol/league/v4/entries/by-puuid/{puuid}"
             res = await client.get(url, headers=headers)
-            league_entries = res.json() if res.status_code == 200 else []
+            if res.is_error:
+                raise HTTPException(status_code=res.status_code, detail="Could not fetch ranked information from Riot.")
+            league_entries = res.json()
 
         solo_queue = next((e for e in league_entries if e["queueType"] == "RANKED_SOLO_5x5"), None)
         flex_queue = next((e for e in league_entries if e["queueType"] == "RANKED_FLEX_SR"), None)
@@ -353,6 +356,9 @@ def get_player_premade_stats(region: str, game_name: str, tag_line: str, count: 
                     mate_name = p.get("riotIdGameName") or p.get("summonerName") or "Unknown"
                     mate_tag = p.get("riotIdTagline") or ""
                     champion_played = p.get("championName", "Unknown")
+                    profile_icon = p.get("profileIcon")
+                    if not isinstance(profile_icon, int) or isinstance(profile_icon, bool) or profile_icon < 0:
+                        profile_icon = None
 
                     if mate_puuid not in teammate_tracker:
                         teammate_tracker[mate_puuid] = {
@@ -360,8 +366,11 @@ def get_player_premade_stats(region: str, game_name: str, tag_line: str, count: 
                             "tag_line": mate_tag,
                             "games_together": 0,
                             "wins": 0,
-                            "champions_played": Counter()
+                            "champions_played": Counter(),
+                            "profile_icon": profile_icon,
                         }
+                    elif teammate_tracker[mate_puuid]["profile_icon"] is None:
+                        teammate_tracker[mate_puuid]["profile_icon"] = profile_icon
 
                     teammate_tracker[mate_puuid]["games_together"] += 1
                     if target_won:
@@ -382,7 +391,11 @@ def get_player_premade_stats(region: str, game_name: str, tag_line: str, count: 
                     "wins": data["wins"],
                     "losses": data["games_together"] - data["wins"],
                     "win_rate": win_rate,
-                    "frequent_champion": most_common_champ
+                    "frequent_champion": most_common_champ,
+                    "profile_icon_url": (
+                        f"https://ddragon.leagueoflegends.com/cdn/{itr.DDRAGON_VERSION}/img/profileicon/{data['profile_icon']}.png"
+                        if data["profile_icon"] is not None else None
+                    ),
                 })
 
         frequent_duos = sorted(frequent_duos, key=lambda x: x["games_together"], reverse=True)

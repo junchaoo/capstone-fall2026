@@ -37,6 +37,13 @@ On startup, the API adds the match-cache columns needed by the analytics
 router to existing SQLite databases without removing cached rows. Older cached
 matches are enriched when they are fetched again by batch caching or harvesting.
 
+Profile pages automatically request solo/flex rank, frequent recent teammates,
+and item/skill timelines for recent matches. These additional Riot API calls can
+take time or hit rate limits; unavailable sections report errors separately.
+Teammates are players on the same team in at least two sampled matches, not
+necessarily a premade group. Match CS, vision, role, and rune details depend on
+the available cached match data.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:
