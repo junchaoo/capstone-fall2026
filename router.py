@@ -29,26 +29,80 @@ PLATFORM_MAPPING = {
     "europe": "euw1", "euw1": "euw1", "asia": "kr", "kr": "kr",
 }
 
-# Component and item filters to prevent build noise
 BOOTS_IDS = {3006, 3009, 3020, 3047, 3111, 3117, 3158}
-STARTER_IDS = {1054, 1055, 1056, 1120, 2003, 2033, 3858, 3859, 3860}
+STARTER_IDS = {1054, 1055, 1056, 1083, 1120, 2003, 2033, 3858, 3859, 3860, 3865}
 COMPONENT_EXCLUSIONS = {
-    1018, # Cloak of Agility
-    1036, # Long Sword
-    1037, # Pickaxe
-    1042, # Dagger
-    1052, # Amplifying Tome
-    1053, # Vampiric Scepter
-    1011, # Giant's Belt
-    1028, # Ruby Crystal
-    1029, # Cloth Armor
-    1031, # Chain Vest
-    1033, # Null-Magic Mantle
-    2003, # Health Potion
-    2055, # Control Ward
-    3340, # Stealth Ward
+    1018, 1036, 1037, 1042, 1052, 1053, 1011, 1028, 1029, 1031,
+    1033, 1038, 1043, 1057, 1058, 2003, 2055, 3024, 3044, 3051,
+    3057, 3066, 3067, 3070, 3076, 3077, 3082, 3086, 3108, 3113,
+    3114, 3123, 3133, 3134, 3140, 3145, 3147, 3155, 3191, 3211,
+    3340, 3363, 3364, 3801, 3802, 3803, 4630, 4632, 4642, 6660,
+    6670,
 }
 
+def normalize_role_variants(role: str) -> list[str]:
+    role_upper = role.strip().upper()
+    if role_upper in ["BOT", "BOTTOM", "ADC"]:
+        return ["BOT", "BOTTOM"]
+    elif role_upper in ["MID", "MIDDLE"]:
+        return ["MID", "MIDDLE"]
+    elif role_upper in ["SUP", "SUPPORT", "UTILITY"]:
+        return ["SUP", "UTILITY"]
+    elif role_upper in ["JG", "JUNGLE"]:
+        return ["JG", "JUNGLE"]
+    return [role_upper]
+
+def extract_skill_max_order(timeline_data: dict) -> dict[int, list[str]]:
+    skill_map = {1: "Q", 2: "W", 3: "E", 4: "R"}
+    participant_skills = {i: [] for i in range(1, 11)}
+
+    for frame in timeline_data.get("info", {}).get("frames", []):
+        for event in frame.get("events", []):
+            if event.get("type") == "SKILL_LEVEL_UP" and event.get("levelUpType") == "NORMAL":
+                p_id = event.get("participantId")
+                slot = event.get("skillSlot")
+                if p_id in participant_skills and slot in skill_map:
+                    participant_skills[p_id].append(skill_map[slot])
+
+    max_orders = {}
+    for p_id, skill_list in participant_skills.items():
+        counts = {"Q": 0, "W": 0, "E": 0}
+        order = []
+        for s in skill_list:
+            if s in counts:
+                counts[s] += 1
+                if counts[s] == 5 and s not in order:
+                    order.append(s)
+        for s, _ in sorted(counts.items(), key=lambda x: x[1], reverse=True):
+            if s not in order:
+                order.append(s)
+        max_orders[p_id] = order
+
+    return max_orders
+
+def resolve_item_metadata(item_id: int) -> dict:
+    item_info = get_item_details([item_id])
+    name, icon = "Unknown", ""
+    if isinstance(item_info, dict):
+        details = item_info.get(str(item_id)) or item_info.get(item_id, {})
+        name = details.get("name", "Unknown")
+        icon = details.get("icon", "")
+    elif isinstance(item_info, list) and len(item_info) > 0:
+        name = item_info[0].get("name", "Unknown")
+        icon = item_info[0].get("icon", "")
+    return {"item_id": item_id, "name": name, "icon": icon}
+
+def resolve_spell_metadata(spell_id: int) -> dict:
+    spell_info = get_spell_details([spell_id])
+    name, icon = f"Spell {spell_id}", ""
+    if isinstance(spell_info, dict):
+        details = spell_info.get(str(spell_id)) or spell_info.get(spell_id, {})
+        name = details.get("name", name)
+        icon = details.get("icon", "")
+    elif isinstance(spell_info, list) and len(spell_info) > 0:
+        name = spell_info[0].get("name", name)
+        icon = spell_info[0].get("icon", "")
+    return {"spell_id": spell_id, "name": name, "icon": icon}
 
 @router.get("/api/player/{region}/{game_name}/{tag_line}")
 def get_or_fetch_player(region: str, game_name: str, tag_line: str, db: Session = Depends(get_db)):
@@ -95,7 +149,6 @@ def get_or_fetch_player(region: str, game_name: str, tag_line: str, db: Session 
 
     return {"source": "live_api_fetch", "data": db_player}
 
-
 @router.get("/api/rank/{region}/{game_name}/{tag_line}")
 async def get_player_rank_by_riot_id(region: str, game_name: str, tag_line: str):
     clean_region = region.strip().lower()
@@ -132,7 +185,6 @@ async def get_player_rank_by_riot_id(region: str, game_name: str, tag_line: str)
     except ApiError as err:
         raise HTTPException(status_code=400, detail=f"Could not retrieve rank: {err}")
 
-
 @router.get("/api/matches/{region}/{puuid}")
 def get_player_matches(region: str, puuid: str, count: int = 20, start: int = 0, queue: int | None = None):
     clean_puuid = puuid.strip()
@@ -145,7 +197,6 @@ def get_player_matches(region: str, puuid: str, count: int = 20, start: int = 0,
         return {"puuid": clean_puuid, "queue_filter": queue, "match_ids": match_ids}
     except ApiError as err:
         raise HTTPException(status_code=400, detail="Could not fetch match list.")
-
 
 @router.post("/api/matches/{region}/{puuid}/batch-cache")
 def batch_cache_matches(region: str, puuid: str, count: int = 200, queue: int | None = None, db: Session = Depends(get_db)):
@@ -183,8 +234,16 @@ def batch_cache_matches(region: str, puuid: str, count: int = 200, queue: int | 
         try:
             match_data = lol_watcher.match.by_id(cluster_region, match_id)
             info = match_data["info"]
+
+            skill_orders_by_pid = {}
+            try:
+                timeline_data = lol_watcher.match.timeline_by_match(cluster_region, match_id)
+                skill_orders_by_pid = extract_skill_max_order(timeline_data)
+            except Exception:
+                skill_orders_by_pid = {}
             
             for s_player in info.get("participants", []):
+                p_id = s_player.get("participantId")
                 p_puuid = s_player.get("puuid", "UNKNOWN")
                 is_win = s_player["win"]
                 kills, deaths, assists = s_player["kills"], s_player["deaths"], s_player["assists"]
@@ -198,6 +257,13 @@ def batch_cache_matches(region: str, puuid: str, count: int = 200, queue: int | 
                 keystone_id = styles[0]["selections"][0].get("perk") if len(styles) > 0 and styles[0].get("selections") else None
                 sub_style = styles[1].get("style") if len(styles) > 1 else None
 
+                all_perks = []
+                for style in styles:
+                    for sel in style.get("selections", []):
+                        all_perks.append(sel.get("perk"))
+                stat_perks = perks.get("statPerks", {})
+                all_perks.extend([stat_perks.get("offense"), stat_perks.get("flex"), stat_perks.get("defense")])
+
                 new_match = models.MatchRecord(
                     match_id=match_id, puuid=p_puuid, queue_id=info.get("queueId"),
                     champion_name=s_player["championName"], outcome="Victory" if is_win else "Defeat",
@@ -207,18 +273,21 @@ def batch_cache_matches(region: str, puuid: str, count: int = 200, queue: int | 
                     game_duration_seconds=info["gameDuration"], cs_total=total_cs,
                     cs_per_min=round(total_cs / duration_mins, 1), vision_score=s_player.get("visionScore", 0),
                     role_played=s_player.get("individualPosition", "UNKNOWN"),
-                    primary_style=primary_style, keystone_id=keystone_id, sub_style=sub_style
+                    primary_style=primary_style, keystone_id=keystone_id, sub_style=sub_style,
+                    summoner1_id=s_player.get("summoner1Id"),
+                    summoner2_id=s_player.get("summoner2Id"),
+                    runes_json=json.dumps(all_perks),
+                    skill_order_json=json.dumps(skill_orders_by_pid.get(p_id, []))
                 )
                 db.add(new_match)
             
             db.commit()
             cached_count += 1
-            time.sleep(0.05)
+            time.sleep(0.12)
         except Exception:
             continue
             
     return {"status": "success", "total_matches_scanned": len(match_ids), "newly_cached_matches": cached_count}
-
 
 @router.get("/api/match/{region}/{match_id}/timeline/summary")
 def get_all_participants_timeline_summary(
@@ -307,7 +376,6 @@ def get_all_participants_timeline_summary(
         "participants_timeline": timeline_summary
     }
 
-
 @router.get("/api/player/{region}/{game_name}/{tag_line}/premade-stats")
 def get_player_premade_stats(region: str, game_name: str, tag_line: str, count: int = 15):
     cluster_region = CLUSTER_MAPPING.get(region.strip().lower(), "americas")
@@ -385,106 +453,274 @@ def get_player_premade_stats(region: str, game_name: str, tag_line: str, count: 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
-
 @router.get("/api/recommendations/items")
 def get_item_recommendations(
     champion_name: str, 
     role: str, 
     db: Session = Depends(get_db)
 ):
-    starter_counter = Counter()
-    core_counter = Counter()
-    late_counter = Counter()
-
     try:
-        winning_matches = db.query(models.MatchRecord).filter(
+        role_variants = normalize_role_variants(role)
+        all_matches = db.query(models.MatchRecord).filter(
             models.MatchRecord.champion_name.ilike(champion_name),
-            models.MatchRecord.role_played.ilike(role),
-            models.MatchRecord.win == True
+            models.MatchRecord.role_played.in_(role_variants)
         ).all()
 
-        total_winning_games = len(winning_matches)
-
-        if total_winning_games == 0:
+        total_games = len(all_matches)
+        if total_games == 0:
             return {
                 "champion": champion_name.capitalize(),
                 "role": role.upper(),
                 "sample_size": 0,
-                "message": "No cached winning matches found for this champion/role in DB. Run batch-cache first."
+                "message": "No cached matches found for this champion/role in DB. Run batch-cache or datacollect first."
             }
 
-        for match in winning_matches:
+        starter_stats = {}
+        boot_stats = {}
+        slot_stats = {1: {}, 2: {}, 3: {}, 4: {}, 5: {}, 6: {}}
+
+        for match in all_matches:
+            win = 1 if match.win else 0
             raw_items = json.loads(match.items_json) if match.items_json else []
 
-            # Filter out components, boots, starters, and empty slots
+            for item_id in set(raw_items[:6]):
+                if item_id in STARTER_IDS:
+                    starter_stats.setdefault(item_id, {"wins": 0, "games": 0})
+                    starter_stats[item_id]["games"] += 1
+                    starter_stats[item_id]["wins"] += win
+
+            boots = [i for i in raw_items[:6] if i in BOOTS_IDS]
+            if boots:
+                b_id = boots[0]
+                boot_stats.setdefault(b_id, {"wins": 0, "games": 0})
+                boot_stats[b_id]["games"] += 1
+                boot_stats[b_id]["wins"] += win
+
             completed_legendaries = [
-                item_id for item_id in raw_items 
-                if item_id > 0 
-                and item_id not in STARTER_IDS 
-                and item_id not in BOOTS_IDS 
+                item_id for item_id in raw_items[:6]
+                if item_id > 0
+                and item_id not in STARTER_IDS
+                and item_id not in BOOTS_IDS
                 and item_id not in COMPONENT_EXCLUSIONS
             ]
 
-            # Process Starting Items separately from raw items
-            for item_id in raw_items[:6]:
-                if item_id in STARTER_IDS:
-                    starter_counter[item_id] += 1
+            for slot_num, item_id in enumerate(completed_legendaries[:6], start=1):
+                slot_stats[slot_num].setdefault(item_id, {"wins": 0, "games": 0})
+                slot_stats[slot_num][item_id]["games"] += 1
+                slot_stats[slot_num][item_id]["wins"] += win
 
-            # Core Items = First 2 completed legendary items
-            for item_id in set(completed_legendaries[:2]):
-                core_counter[item_id] += 1
-
-            # Late Game Options = 3rd+ completed legendary items
-            for item_id in set(completed_legendaries[2:]):
-                late_counter[item_id] += 1
-
-        def format_items(counter, total_games):
-            formatted = []
-            for item_id, freq in counter.most_common(3):
-                item_info = get_item_details([item_id])
-                name, icon = "Unknown", ""
-                if isinstance(item_info, dict):
-                    details = item_info.get(str(item_id)) or item_info.get(item_id, {})
-                    name = details.get("name", "Unknown")
-                    icon = details.get("icon", "")
-                elif isinstance(item_info, list) and len(item_info) > 0:
-                    name = item_info[0].get("name", "Unknown")
-                    icon = item_info[0].get("icon", "")
-
-                win_rate = round((freq / total_games) * 100, 1) if total_games > 0 else 0
-                formatted.append({
-                    "item_id": item_id,
-                    "name": name,
-                    "icon": icon,
+        def format_item_bucket(stats_dict, top_n=3, min_games=1):
+            ranked = []
+            for item_id, data in stats_dict.items():
+                if data["games"] < min_games:
+                    continue
+                meta = resolve_item_metadata(item_id)
+                win_rate = round((data["wins"] / data["games"]) * 100, 1)
+                pick_rate = round((data["games"] / total_games) * 100, 1)
+                ranked.append({
+                    **meta,
                     "win_rate": f"{win_rate}%",
-                    "matches": freq
+                    "pick_rate": f"{pick_rate}%",
+                    "matches": data["games"]
                 })
-            return formatted
+            return sorted(ranked, key=lambda x: x["matches"], reverse=True)[:top_n]
+
+        build_progression = {
+            f"item_{slot}": format_item_bucket(slot_stats[slot], top_n=3)
+            for slot in range(1, 7)
+        }
+
+        recommended_6_item_build = []
+        seen_items = set()
+        for slot in range(1, 7):
+            for candidate in build_progression[f"item_{slot}"]:
+                if candidate["item_id"] not in seen_items:
+                    seen_items.add(candidate["item_id"])
+                    recommended_6_item_build.append({
+                        "slot": slot,
+                        **candidate
+                    })
+                    break
 
         return {
             "champion": champion_name.capitalize(),
             "role": role.upper(),
-            "sample_size": total_winning_games,
-            "starting_items": format_items(starter_counter, total_winning_games),
-            "core_items": format_items(core_counter, total_winning_games),
-            "late_game_options": format_items(late_counter, total_winning_games)
+            "sample_size": total_games,
+            "starting_items": format_item_bucket(starter_stats, top_n=3),
+            "boots": format_item_bucket(boot_stats, top_n=3),
+            "recommended_6_item_build": recommended_6_item_build,
+            "build_progression_by_slot": build_progression
         }
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
+@router.get("/api/recommendations/runes/{champion_name}")
+def get_rune_recommendations(champion_name: str, role: str = "TOP", db: Session = Depends(get_db)):
+    try:
+        role_variants = normalize_role_variants(role)
+        all_matches = db.query(models.MatchRecord).filter(
+            models.MatchRecord.champion_name.ilike(champion_name),
+            models.MatchRecord.role_played.in_(role_variants)
+        ).all()
+
+        total_games = len(all_matches)
+        if total_games == 0:
+            return {
+                "champion": champion_name.capitalize(),
+                "role": role.upper(),
+                "sample_size": 0,
+                "message": "No cached matches found for this champion/role in DB. Run batch-cache first."
+            }
+
+        rune_combo_stats = {}
+
+        for match in all_matches:
+            if not match.keystone_id:
+                continue
+            win = 1 if match.win else 0
+            p_style = match.primary_style or 0
+            s_style = match.sub_style or 0
+            k_id = match.keystone_id
+
+            combo_key = (p_style, k_id, s_style)
+            rune_combo_stats.setdefault(combo_key, {"wins": 0, "games": 0, "full_perks": Counter()})
+            rune_combo_stats[combo_key]["games"] += 1
+            rune_combo_stats[combo_key]["wins"] += win
+
+            raw_perks = getattr(match, "runes_json", None)
+            if raw_perks:
+                rune_combo_stats[combo_key]["full_perks"][raw_perks] += 1
+
+        ranked_runes = []
+        for (p_style, k_id, s_style), data in rune_combo_stats.items():
+            games = data["games"]
+            wins = data["wins"]
+            win_rate = round((wins / games) * 100, 1) if games > 0 else 0.0
+            pick_rate = round((games / total_games) * 100, 1)
+
+            rune_details = get_rune_details(
+                primary_style=p_style,
+                keystone_id=k_id,
+                sub_style=s_style
+            )
+
+            most_common_perks = []
+            if data["full_perks"]:
+                top_perk_str = data["full_perks"].most_common(1)[0][0]
+                most_common_perks = json.loads(top_perk_str)
+
+            ranked_runes.append({
+                "primary_style": p_style,
+                "keystone_id": k_id,
+                "sub_style": s_style,
+                "details": rune_details,
+                "sub_runes_and_shards": most_common_perks,
+                "matches": games,
+                "pick_rate": f"{pick_rate}%",
+                "win_rate": f"{win_rate}%"
+            })
+
+        ranked_runes = sorted(ranked_runes, key=lambda x: x["matches"], reverse=True)[:3]
+
+        return {
+            "champion": champion_name.capitalize(),
+            "role": role.upper(),
+            "sample_size": total_games,
+            "recommended_runes": ranked_runes
+        }
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+
+@router.get("/api/recommendations/complete/{champion_name}")
+def get_complete_champion_overview(champion_name: str, role: str = "TOP", db: Session = Depends(get_db)):
+    try:
+        role_variants = normalize_role_variants(role)
+        all_matches = db.query(models.MatchRecord).filter(
+            models.MatchRecord.champion_name.ilike(champion_name),
+            models.MatchRecord.role_played.in_(role_variants)
+        ).all()
+
+        total_games = len(all_matches)
+        if total_games == 0:
+            raise HTTPException(status_code=404, detail=f"No match data found for {champion_name} ({role}).")
+
+        total_wins = sum(1 for m in all_matches if m.win)
+        overall_win_rate = round((total_wins / total_games) * 100, 1)
+
+        spell_stats = {}
+        skill_stats = {}
+
+        for m in all_matches:
+            win = 1 if m.win else 0
+
+            s1 = getattr(m, "summoner1_id", None)
+            s2 = getattr(m, "summoner2_id", None)
+            if s1 and s2:
+                pair = tuple(sorted([s1, s2]))
+                spell_stats.setdefault(pair, {"wins": 0, "games": 0})
+                spell_stats[pair]["games"] += 1
+                spell_stats[pair]["wins"] += win
+
+            skill_json = getattr(m, "skill_order_json", None)
+            if skill_json:
+                order_list = json.loads(skill_json)
+                if order_list:
+                    order_str = " > ".join(order_list)
+                    skill_stats.setdefault(order_str, {"wins": 0, "games": 0})
+                    skill_stats[order_str]["games"] += 1
+                    skill_stats[order_str]["wins"] += win
+
+        top_spells = []
+        for (s1, s2), data in sorted(spell_stats.items(), key=lambda x: x[1]["games"], reverse=True)[:2]:
+            wr = round((data["wins"] / data["games"]) * 100, 1)
+            pr = round((data["games"] / total_games) * 100, 1)
+            top_spells.append({
+                "spells": [resolve_spell_metadata(s1), resolve_spell_metadata(s2)],
+                "win_rate": f"{wr}%",
+                "pick_rate": f"{pr}%",
+                "matches": data["games"]
+            })
+
+        top_skills = []
+        for order_str, data in sorted(skill_stats.items(), key=lambda x: x[1]["games"], reverse=True)[:2]:
+            wr = round((data["wins"] / data["games"]) * 100, 1)
+            pr = round((data["games"] / total_games) * 100, 1)
+            top_skills.append({
+                "priority_order": order_str,
+                "sequence": order_str.split(" > "),
+                "win_rate": f"{wr}%",
+                "pick_rate": f"{pr}%",
+                "matches": data["games"]
+            })
+
+        items_payload = get_item_recommendations(champion_name=champion_name, role=role, db=db)
+        runes_payload = get_rune_recommendations(champion_name=champion_name, role=role, db=db)
+
+        return {
+            "champion": champion_name.capitalize(),
+            "role": role.upper(),
+            "sample_size": total_games,
+            "overall_win_rate": f"{overall_win_rate}%",
+            "summoner_spells": top_spells,
+            "ability_max_order": top_skills,
+            "boots": items_payload.get("boots", []),
+            "starting_items": items_payload.get("starting_items", []),
+            "recommended_6_item_build": items_payload.get("recommended_6_item_build", []),
+            "build_progression_by_slot": items_payload.get("build_progression_by_slot", {}),
+            "recommended_runes": runes_payload.get("recommended_runes", [])
+        }
+
+    except HTTPException as he:
+        raise he
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
 @router.get("/api/counters/{champion_name}")
 def get_champion_counters(champion_name: str, role: str = "TOP", db: Session = Depends(get_db)):
     try:
-        role_upper = role.upper()
-        role_variants = [role_upper]
-        if role_upper == "BOT":
-            role_variants = ["BOT", "BOTTOM"]
-        elif role_upper == "MID":
-            role_variants = ["MID", "MIDDLE"]
-        elif role_upper == "SUP":
-            role_variants = ["SUP", "UTILITY"]
+        role_variants = normalize_role_variants(role)
 
         target_matches = db.query(models.MatchRecord).filter(
             models.MatchRecord.champion_name.ilike(champion_name),
@@ -543,75 +779,6 @@ def get_champion_counters(champion_name: str, role: str = "TOP", db: Session = D
             "role": role.upper(),
             "total_matches_analyzed": len(unique_match_ids),
             "matchups": counters_list
-        }
-
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
-
-
-@router.get("/api/recommendations/runes/{champion_name}")
-def get_rune_recommendations(champion_name: str, role: str = "TOP", db: Session = Depends(get_db)):
-    try:
-        role_upper = role.upper()
-        role_variants = [role_upper]
-        if role_upper == "BOT":
-            role_variants = ["BOT", "BOTTOM"]
-        elif role_upper == "MID":
-            role_variants = ["MID", "MIDDLE"]
-        elif role_upper == "SUP":
-            role_variants = ["SUP", "UTILITY"]
-
-        winning_matches = db.query(models.MatchRecord).filter(
-            models.MatchRecord.champion_name.ilike(champion_name),
-            models.MatchRecord.role_played.in_(role_variants),
-            models.MatchRecord.win == True
-        ).all()
-
-        total_winning_games = len(winning_matches)
-
-        if total_winning_games == 0:
-            return {
-                "champion": champion_name.capitalize(),
-                "role": role.upper(),
-                "sample_size": 0,
-                "message": "No cached winning matches found for this champion/role in DB. Run batch-cache first."
-            }
-
-        keystone_counter = Counter()
-        keystone_metadata = {}
-        
-        for match in winning_matches:
-            if match.keystone_id:
-                keystone_counter[match.keystone_id] += 1
-                if match.keystone_id not in keystone_metadata:
-                    keystone_metadata[match.keystone_id] = {
-                        "primary_style": match.primary_style or 0,
-                        "sub_style": match.sub_style or 0
-                    }
-
-        top_keystones = []
-        for k_id, freq in keystone_counter.most_common(3):
-            meta = keystone_metadata.get(k_id, {"primary_style": 0, "sub_style": 0})
-            
-            rune_details = get_rune_details(
-                primary_style=meta["primary_style"],
-                keystone_id=k_id,
-                sub_style=meta["sub_style"]
-            )
-            
-            win_rate = round((freq / total_winning_games) * 100, 1) if total_winning_games > 0 else 0
-            top_keystones.append({
-                "keystone_id": k_id,
-                "details": rune_details,
-                "pick_count": freq,
-                "win_rate": f"{win_rate}%"
-            })
-
-        return {
-            "champion": champion_name.capitalize(),
-            "role": role.upper(),
-            "sample_size": total_winning_games,
-            "recommended_keystones": top_keystones
         }
 
     except Exception as e:
