@@ -2,6 +2,7 @@ import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import TrendingUpRounded from '@mui/icons-material/TrendingUpRounded';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { getStandardAssetImages } from './dataDragonAssets';
 import './ChampionAnalysis.css';
 
 const championNames = [
@@ -97,8 +98,8 @@ const taglinePool = [
   'Burst carry', 'Support specialist',
 ];
 const itemPool = [
-  'Riftmaker', 'Kraken Slayer', 'Black Cleaver', 'Galeforce',
-  'Divine Sunderer', "Luden's Tempest", "Liandry's Anguish",
+  'Riftmaker', 'Kraken Slayer', 'Black Cleaver', 'Stormsurge',
+  'Shadowflame', "Rabadon's Deathcap", "Liandry's Torment",
   'Plated Steelcaps', 'Trinity Force', 'Blade of the Ruined King',
 ];
 const runePool = [
@@ -296,6 +297,58 @@ type TopPlayersResponse = {
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000')
   .replace(/\/+$/, '');
 
+function TopPlayerIcon({ player }: { player: TopPlayer }) {
+  const [icon, setIcon] = useState<{ status: 'loading' | 'ready' | 'error'; url?: string }>({ status: 'loading' });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadIcon() {
+      setIcon({ status: 'loading' });
+      try {
+        const response = await fetch(
+          `${apiBaseUrl}/api/summoner/na1/${encodeURIComponent(player.puuid)}/profile-icon`,
+          { signal: controller.signal },
+        );
+        if (!response.ok) throw new Error(`Profile icon request failed (${response.status})`);
+        const data: unknown = await response.json();
+        if (typeof data !== 'object' || data === null || !('icon_url' in data) ||
+            typeof data.icon_url !== 'string' || !data.icon_url.trim()) {
+          throw new Error('Profile icon response did not include an icon URL.');
+        }
+        if (!controller.signal.aborted) setIcon({ status: 'ready', url: data.icon_url });
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          console.error('Could not load top player profile icon:', error);
+          setIcon({ status: 'error' });
+        }
+      }
+    }
+    void loadIcon();
+    return () => controller.abort();
+  }, [player.puuid]);
+
+  return (
+    <span
+      className='top-player-icon'
+      role='img'
+      aria-label={icon.status === 'error' ? 'Profile icon unavailable' : `${player.game_name} profile icon`}
+      title={icon.status === 'error' ? 'Profile icon unavailable' : undefined}
+    >
+      {icon.status === 'ready' && icon.url ? (
+        <img
+          src={icon.url}
+          alt=''
+          loading='lazy'
+          onError={() => {
+            console.error('Could not load top player profile icon image:', icon.url);
+            setIcon({ status: 'error' });
+          }}
+        />
+      ) : player.game_name.charAt(0).toUpperCase() || '?'}
+    </span>
+  );
+}
+
 type DataDragonChampionStats = {
   hp: number;
   hpperlevel: number;
@@ -369,7 +422,7 @@ type DataDragonDetailResponse = {
 };
 
 type DataDragonAssetResponse = {
-  data: Record<string, { name: string; image: { full: string } }>;
+  data: Record<string, { name: string; image: { full: string }; maps?: unknown; gold?: unknown }>;
 };
 
 function isDataDragonChampionResponse(
@@ -478,6 +531,7 @@ function ChampionAnalysis() {
   const [failedSkinImageUrls, setFailedSkinImageUrls] = useState<string[]>([]);
   const [itemImages, setItemImages] = useState<Record<string, string>>({});
   const [spellImages, setSpellImages] = useState<Record<string, string>>({});
+  const [assetErrors, setAssetErrors] = useState<{ item?: string; spell?: string }>({});
   const [runeImages, setRuneImages] = useState<Record<string, string>>({});
   const [runeTreeImages, setRuneTreeImages] = useState<Record<string, string>>({});
   const [imageError, setImageError] = useState('');
@@ -579,17 +633,16 @@ function ChampionAnalysis() {
             if (!isDataDragonAssetResponse(value)) {
               throw new Error(`Data Dragon returned invalid ${assetType} data`);
             }
-            const images: Record<string, string> = {};
-            for (const asset of Object.values(value.data)) {
-              images[asset.name.toLowerCase()] =
-                `https://ddragon.leagueoflegends.com/cdn/${version}/img/${assetType}/${asset.image.full}`;
-            }
+            const images = getStandardAssetImages(value.data, version, assetType);
             if (isCurrent) {
               if (assetType === 'item') setItemImages(images);
               else setSpellImages(images);
             }
           } catch (error) {
             console.error(`Failed to load ${assetType} data from Data Dragon.`, error);
+            if (isCurrent) {
+              setAssetErrors((previous) => ({ ...previous, [assetType]: `Could not load ${assetType} images.` }));
+            }
           }
         }
 
@@ -1002,6 +1055,7 @@ function ChampionAnalysis() {
                         to={`/profile?gameId=${encodeURIComponent(`${player.game_name}#${player.tag_line}`)}`}
                       >
                         <span className='top-player-rank'>{index + 1}</span>
+                        <TopPlayerIcon player={player} />
                         <strong>{player.game_name}<small>#{player.tag_line}</small></strong>
                         <span className='top-player-stats'>
                           <span>{player.games_played} games</span>
@@ -1244,7 +1298,7 @@ function ChampionAnalysis() {
                             )}
                           />
                         ) : (
-                          <span className='spell-recommendation-icon spell-recommendation-fallback'>
+                          <span className='spell-recommendation-icon spell-recommendation-fallback' title='Spell image unavailable'>
                             {spellName.slice(0, 1)}
                           </span>
                         )}
@@ -1255,6 +1309,7 @@ function ChampionAnalysis() {
                       </div>
                     ))}
                   </div>
+                  {assetErrors.spell && <p className='item-build-note' role='status'>{assetErrors.spell}</p>}
                   <p className='item-build-note'>Role-based sample recommendation. Adjust for champion and matchup.</p>
                 </section>
 
@@ -1288,7 +1343,7 @@ function ChampionAnalysis() {
                                 )}
                               />
                             ) : (
-                              <span className='item-build-icon item-build-fallback'>{itemName.slice(0, 1)}</span>
+                              <span className='item-build-icon item-build-fallback' title='Item image unavailable'>{itemName.slice(0, 1)}</span>
                             )}
                             <strong title={itemName}>{itemName}</strong>
                           </div>
@@ -1297,6 +1352,7 @@ function ChampionAnalysis() {
                     </section>
                   ))}
                 </div>
+                {assetErrors.item && <p className='item-build-note' role='status'>{assetErrors.item}</p>}
                 <p className='item-build-note'>Sample build order · Adjust items for the match.</p>
                 </section>
               </div>

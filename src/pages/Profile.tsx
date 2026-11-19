@@ -3,12 +3,17 @@ import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRound
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { summarizePositions } from './profilePositions';
+import { getMatchCategory, type MatchCategory } from './profileMatchCategories';
+import { summarizeWinPatterns } from './profileWinPatterns';
+import { parseChampionCatalog, recommendChampions, type ChampionRecommendation } from './profileChampionRecommendations';
 import './Profile.css';
 
 type JsonRecord = Record<string, unknown>;
 
 type ProfileMatch = {
   id: string;
+  queueId: number | null;
+  gameMode: string | null;
   champion: string;
   championIcon: string | null;
   role: string;
@@ -51,6 +56,12 @@ type ProfileData = {
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000')
   .replace(/\/+$/, '');
 const PROFILE_MATCH_LIMIT = 20;
+const MATCH_CATEGORIES: { id: MatchCategory; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'ranked', label: 'Ranked' },
+  { id: 'aram', label: 'ARAM' },
+  { id: 'arena', label: 'Arena' },
+];
 const RANK_EMBLEM_BASE = 'https://raw.githubusercontent.com/Its-Haze/league-assets/0f63033eb4b45daf9073dc12bd335f3b1de8f2ec/ranked_emblems';
 const RANK_EMBLEMS: Record<string, string> = {
   IRON: 'Iron', BRONZE: 'Bronze', SILVER: 'Silver', GOLD: 'Gold',
@@ -136,6 +147,10 @@ function parseMatch(value: unknown): ProfileMatch | null {
 
   return {
     id: typeof match.match_id === 'string' ? match.match_id : '',
+    queueId: metric(match, ['queue_id', 'queueId']),
+    gameMode: typeof firstValue(match, ['game_mode', 'gameMode']) === 'string'
+      ? String(firstValue(match, ['game_mode', 'gameMode']))
+      : null,
     champion:
       typeof champion === 'string'
         ? champion
@@ -230,7 +245,7 @@ function deriveChampions(matches: ProfileMatch[]): ProfileChampion[] {
     .slice(0, 3);
 }
 
-function ChampionIcon({ champion }: { champion: ProfileChampion }) {
+function ChampionIcon({ champion }: { champion: Pick<ProfileChampion, 'name' | 'icon'> }) {
   const [failedIcon, setFailedIcon] = useState<string | null>(null);
 
   return (
@@ -369,10 +384,13 @@ function Profile() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [profileIcon, setProfileIcon] = useState('');
+  const [summonerLevel, setSummonerLevel] = useState<number | null>(null);
   const [iconError, setIconError] = useState(false);
   const [rank, setRank] = useState<LoadState<RankData>>({ status: 'idle' });
   const [teammates, setTeammates] = useState<LoadState<Teammate[]>>({ status: 'idle' });
   const [timelines, setTimelines] = useState<Record<string, LoadState<TimelineEvent[]>>>({});
+  const [recommendations, setRecommendations] = useState<LoadState<ChampionRecommendation[]>>({ status: 'idle' });
+  const [selectedMatchCategory, setSelectedMatchCategory] = useState<MatchCategory>('all');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -411,8 +429,42 @@ function Profile() {
   const profilePuuid = profile?.puuid;
   useEffect(() => {
     const controller = new AbortController();
+    async function loadRecommendations() {
+      if (!profile?.matches.length) {
+        setRecommendations({ status: 'idle' });
+        return;
+      }
+      setRecommendations({ status: 'loading' });
+      try {
+        const versions = await fetchJson('https://ddragon.leagueoflegends.com/api/versions.json', controller.signal);
+        if (!Array.isArray(versions) || typeof versions[0] !== 'string' || !versions[0]) {
+          throw new Error('Data Dragon returned an invalid version list.');
+        }
+        const version = versions[0];
+        const response = await fetchJson(
+          `https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/champion.json`,
+          controller.signal,
+        );
+        const catalog = parseChampionCatalog(response, version);
+        if (!controller.signal.aborted) {
+          setRecommendations({ status: 'ready', data: recommendChampions(profile.matches, catalog) });
+        }
+      } catch (reason: unknown) {
+        if (!controller.signal.aborted) {
+          console.error('Could not load champion recommendations:', reason);
+          setRecommendations({ status: 'error' });
+        }
+      }
+    }
+    void loadRecommendations();
+    return () => controller.abort();
+  }, [profile]);
+
+  useEffect(() => {
+    const controller = new AbortController();
     async function loadIcon() {
       setProfileIcon('');
+      setSummonerLevel(null);
       setIconError(false);
       if (!profilePuuid) return;
       try {
@@ -424,6 +476,10 @@ function Profile() {
           throw new Error('Profile icon response did not include an icon URL.');
         }
         setProfileIcon(response.icon_url);
+        const level = response.summoner_level;
+        setSummonerLevel(
+          typeof level === 'number' && Number.isInteger(level) && level >= 0 ? level : null,
+        );
       } catch (reason: unknown) {
         if (!controller.signal.aborted) {
           console.error('Could not load profile icon:', reason);
@@ -537,6 +593,9 @@ function Profile() {
 
   const displayName = profile?.gameName ?? gameName;
   const matches = profile?.matches ?? [];
+  const visibleMatches = selectedMatchCategory === 'all'
+    ? matches
+    : matches.filter((match) => getMatchCategory(match) === selectedMatchCategory);
   const champions = profile?.champions ?? [];
   const wins = profile?.wins ?? null;
   const losses = profile?.losses ?? null;
@@ -547,6 +606,7 @@ function Profile() {
   const recentResults = recentWins + recentLosses;
   const recentWinRate = recentResults ? recentWins / recentResults : null;
   const positionSummary = summarizePositions(matches.map((match) => match.role));
+  const winPatterns = summarizeWinPatterns(matches);
 
   return (
     <div
@@ -605,18 +665,23 @@ function Profile() {
           }
         >
           <div className='summoner-info'>
-            <div className='summoner-avatar'>
-              {profileIcon && !iconError ? (
-                <img
-                  src={profileIcon}
-                  alt=''
-                  onError={() => {
-                    console.error('Could not load profile icon image:', profileIcon);
-                    setIconError(true);
-                  }}
-                />
-              ) : displayName.charAt(0).toUpperCase() || '?'}
-              <span />
+            <div className='summoner-avatar-wrapper'>
+              <div className='summoner-avatar'>
+                {profileIcon && !iconError ? (
+                  <img
+                    src={profileIcon}
+                    alt=''
+                    onError={() => {
+                      console.error('Could not load profile icon image:', profileIcon);
+                      setIconError(true);
+                    }}
+                  />
+                ) : displayName.charAt(0).toUpperCase() || '?'}
+                <span />
+              </div>
+              {summonerLevel !== null && (
+                <span className='summoner-level' aria-label={`Level ${summonerLevel}`}>{summonerLevel}</span>
+              )}
             </div>
             <div>
               <div className='summoner-name-line'>
@@ -772,8 +837,26 @@ function Profile() {
                   View all <span>↗</span>
                 </a>
               </div>
+              <div className='profile-match-categories' role='group' aria-label='Match categories'>
+                {MATCH_CATEGORIES.map((category) => {
+                  const count = category.id === 'all'
+                    ? matches.length
+                    : matches.filter((match) => getMatchCategory(match) === category.id).length;
+                  return (
+                    <button
+                      key={category.id}
+                      type='button'
+                      className={`profile-match-category ${selectedMatchCategory === category.id ? 'selected' : ''}`}
+                      aria-pressed={selectedMatchCategory === category.id}
+                      onClick={() => setSelectedMatchCategory(category.id)}
+                    >
+                      {category.label} <span>{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
               <div className='profile-match-list'>
-                {matches.map((match, index) => (
+                {visibleMatches.map((match, index) => (
                   <article className='profile-match-entry' key={match.id || `${match.champion}-${index}`}>
                     <div className={`profile-match-row ${match.won === null ? '' : match.won ? 'match-win' : 'match-loss'}`}>
                     <div
@@ -812,6 +895,9 @@ function Profile() {
                     {loading ? 'Loading recent matches…' : 'No recent matches are available.'}
                   </p>
                 )}
+                {!!matches.length && !visibleMatches.length && (
+                  <p className='profile-empty-state'>No matches in this category.</p>
+                )}
               </div>
             </section>
           </div>
@@ -843,6 +929,88 @@ function Profile() {
                   </article>
                 ))}
               </div>
+            </section>
+
+            <section className='profile-panel win-pattern-panel' aria-labelledby='win-pattern-heading'>
+              <div className='profile-panel-heading'>
+                <div>
+                  <span className='panel-eyebrow'>RECENT GAMES</span>
+                  <h2 id='win-pattern-heading'>Win patterns</h2>
+                </div>
+              </div>
+              <p className='win-pattern-note'>
+                Based on {matches.length} recent matches across all modes. Only known results and
+                champions or positions are included; small samples may be misleading.
+              </p>
+              <div className='win-pattern-groups'>
+                {([
+                  { title: 'By champion', patterns: winPatterns.champions },
+                  { title: 'By position', patterns: winPatterns.positions },
+                ]).map(({ title, patterns }) => (
+                  <div className='win-pattern-group' key={title}>
+                    <h3>{title}</h3>
+                    {patterns.length ? (
+                      <ul>
+                        {patterns.map((pattern) => (
+                          <li key={pattern.name}>
+                            {title === 'By champion' && (
+                              <ChampionIcon champion={{
+                                name: pattern.name,
+                                icon: matches.find((match) => match.champion.trim() === pattern.name && match.championIcon)?.championIcon ?? null,
+                              }} />
+                            )}
+                            <span className='win-pattern-name'>{pattern.name}</span>
+                            <span className='win-pattern-record'>{pattern.wins}W / {pattern.losses}L · {pattern.games} games</span>
+                            <strong>{formatPercent(pattern.winRate)}</strong>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>{loading ? 'Loading match data…' : 'No results available.'}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className='profile-panel champion-recommendations' aria-labelledby='champion-recommendations-heading'>
+              <div className='profile-panel-heading'>
+                <div>
+                  <span className='panel-eyebrow'>CHAMPIONS TO TRY</span>
+                  <h2 id='champion-recommendations-heading'>Champion recommendations</h2>
+                </div>
+              </div>
+              <p className='champion-recommendations-note'>
+                Similar classes to champions you won with, weighted by their recent results.
+                Excludes champions in your recent {matches.length} matches, not your full history.
+                Class similarity does not predict performance.
+              </p>
+              {profile && recommendations.status === 'ready' && recommendations.data?.length ? (
+                <ul>
+                  {recommendations.data.map((recommendation) => (
+                    <li key={recommendation.champion.id}>
+                      <ChampionIcon champion={recommendation.champion} />
+                      <div>
+                        <strong>{recommendation.champion.name}</strong>
+                        <span>
+                          {recommendation.sharedTags.join(' / ')} like {recommendation.similarTo}
+                          {' '}({recommendation.wins}W / {recommendation.losses}L)
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className='champion-recommendations-empty' role='status'>
+                  {loading || (profile && recommendations.status === 'loading')
+                    ? 'Loading recommendations…'
+                    : profile && recommendations.status === 'error'
+                      ? 'Could not load champion recommendations.'
+                      : !profile
+                        ? 'Search for a player to see recommendations.'
+                        : 'No recommendations available. Recent wins with known champions are needed.'}
+                </p>
+              )}
             </section>
 
             <section className='profile-panel profile-teammates'>

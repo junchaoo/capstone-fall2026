@@ -78,7 +78,8 @@ def get_summoner_profile_icon(region: str, puuid: str):
     if not isinstance(icon_id, int) or isinstance(icon_id, bool) or icon_id < 0:
         raise HTTPException(status_code=502, detail="Riot API did not return a valid profile icon.")
     return {
-        "icon_url": f"https://ddragon.leagueoflegends.com/cdn/{itr.DDRAGON_VERSION}/img/profileicon/{icon_id}.png"
+        "icon_url": f"https://ddragon.leagueoflegends.com/cdn/{itr.DDRAGON_VERSION}/img/profileicon/{icon_id}.png",
+        "summoner_level": summoner.get("summonerLevel"),
     }
 
 
@@ -128,6 +129,7 @@ def get_match_outcome(
                 "kda_ratio": cached_match.kda_ratio,
                 "items": get_item_details(raw_items),
                 "game_mode": cached_match.game_mode,
+                "queue_id": cached_match.queue_id,
                 "game_duration_seconds": cached_match.game_duration_seconds,
                 "cs_total": cached_match.cs_total,
                 "cs_per_min": cached_match.cs_per_min,
@@ -211,6 +213,7 @@ def get_match_outcome(
                 "kda_ratio": new_match.kda_ratio,
                 "items": get_item_details(raw_items),
                 "game_mode": new_match.game_mode,
+                "queue_id": new_match.queue_id,
                 "game_duration_seconds": new_match.game_duration_seconds,
                 "cs_total": new_match.cs_total,
                 "cs_per_min": new_match.cs_per_min,

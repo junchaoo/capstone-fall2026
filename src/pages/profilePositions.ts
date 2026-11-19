@@ -13,15 +13,21 @@ const POSITION_ALIASES = {
 const POSITIONS = ['Top', 'Jungle', 'Mid', 'Bot', 'Support'] as const;
 type Position = (typeof POSITIONS)[number];
 
+export function normalizePosition(role: string): Position | null {
+  const key = role.trim().toUpperCase();
+  return Object.hasOwn(POSITION_ALIASES, key)
+    ? POSITION_ALIASES[key as keyof typeof POSITION_ALIASES]
+    : null;
+}
+
 export function summarizePositions(roles: string[]) {
   const counts: Record<Position, number> = {
     Top: 0, Jungle: 0, Mid: 0, Bot: 0, Support: 0,
   };
   let knownGames = 0;
   for (const role of roles) {
-    const key = role.trim().toUpperCase();
-    if (Object.hasOwn(POSITION_ALIASES, key)) {
-      const position = POSITION_ALIASES[key as keyof typeof POSITION_ALIASES];
+    const position = normalizePosition(role);
+    if (position) {
       counts[position] += 1;
       knownGames += 1;
     }
