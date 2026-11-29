@@ -12,6 +12,7 @@ CORE_QUEUES = {
     440: "Ranked Flex",
     450: "Standard ARAM",
     480: "Swiftplay",
+    490: "Quickplay / Swiftplay",
 }
 
 async def load_datadragon_mappings():
