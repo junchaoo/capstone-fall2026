@@ -14,3 +14,26 @@ export async function fetchLeaderboard(): Promise<LeaderboardResponse> {
     }
     return response.json();
 }
+
+export interface LookupResult {
+    name: string;
+    tag: string;
+    region: string;
+    ranked: boolean;
+    tier: string | null;
+    division: string | null;
+    lp: number;
+    wins: number;
+    losses: number;
+}
+
+//looks up one player by Riot ID in one region (GET /leaderboard/lookup)
+export async function lookupPlayer(region: string, name: string, tag: string): Promise<LookupResult> {
+    const params = new URLSearchParams({ region, name, tag });
+    const response = await fetch(`${API_URL}/leaderboard/lookup?${params}`);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+        throw new Error(typeof data.detail === 'string' ? data.detail : 'Could not look up that player.');
+    }
+    return data;
+}

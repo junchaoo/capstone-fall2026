@@ -1,29 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-    Alert,
-    Box,
-    Button,
-    Chip,
-    CircularProgress,
-    InputAdornment,
-    MenuItem,
-    Tab,
-    Table,
-    TableBody,
-    TableCell,
-    TableContainer,
-    TableHead,
-    TableRow,
-    Tabs,
-    TextField,
-    Typography,
-} from '@mui/material';
+import { Alert, Box, Button, Chip, CircularProgress, InputAdornment, MenuItem, Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Typography, } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import SearchIcon from '@mui/icons-material/Search';
-import { fetchLeaderboard } from '../api/leaderboard';
 import { LB_REGIONS } from '../data/leaderboard';
 import type { LeaderboardEntry, RegionCode, Tier } from '../data/leaderboard';
+import { fetchLeaderboard, lookupPlayer } from '../api/leaderboard';
+import type { LookupResult } from '../api/leaderboard';
 
 // Same palette as the login and Pro Players pages
 const accentColor = '#D9B872';
@@ -54,7 +37,6 @@ const winRateOf = (e: LeaderboardEntry) => {
 };
 const gamesOf = (e: LeaderboardEntry) => e.wins + e.losses;
 
-// Text box look (same idea as the login form)
 const fieldSx = {
     '& .MuiOutlinedInput-root': {
         backgroundColor: 'rgba(255,255,255,0.04)',
@@ -67,7 +49,6 @@ const fieldSx = {
     '& input::placeholder': { color: '#7d8397', opacity: 1 },
 };
 
-// Table header cell look
 const headCellSx = {
     color: mutedText,
     fontSize: 12,
@@ -77,7 +58,6 @@ const headCellSx = {
     whiteSpace: 'nowrap' as const,
 };
 
-// Table body cell look
 const bodyCellSx = { color: '#fff', borderBottom: `1px solid ${borderColor}` };
 
 export default function Leaderboard() {
@@ -94,6 +74,10 @@ export default function Leaderboard() {
     const [sortKey, setSortKey] = useState<SortKey>('lp');
     const [visible, setVisible] = useState(PAGE_SIZE);
 
+    const [lookup, setLookup] = useState<LookupResult | null>(null);
+    const [lookupError, setLookupError] = useState('');
+    const [lookupLoading, setLookupLoading] = useState(false);
+
     // load the saved ladders once when the page opens
     useEffect(() => {
         fetchLeaderboard()
@@ -109,14 +93,36 @@ export default function Leaderboard() {
     const regionName =
         region === 'ALL' ? 'All regions combined' : LB_REGIONS.find((r) => r.code === region)?.name ?? region;
 
+    const [typedName, typedTag] = search.split('#');
+    const isRiotId = search.includes('#') && typedName.trim() !== '' && typedTag.trim() !== '';
+
+    const handleLookup = async () => {
+        if (region === 'ALL') {
+            setLookupError('Pick a region tab first, then look up the player.');
+            return;
+        }
+        setLookup(null);
+        setLookupError('');
+        setLookupLoading(true);
+        try {
+            setLookup(await lookupPlayer(region, typedName.trim(), typedTag.trim()));
+        } catch (e) {
+            setLookupError(e instanceof Error ? e.message : 'Could not look up that player.');
+        } finally {
+            setLookupLoading(false);
+        }
+    };
+
+
     const ranked = useMemo<RankedEntry[]>(() => {
-        const pool = region === 'ALL' ? entries : entries.filter((e) => e.region === region);
+        const allowed = new Set<string>(LB_REGIONS.map((r) => r.code));
+        const pool = region === 'ALL' ? entries.filter((e) => allowed.has(e.region)) : entries.filter((e) => e.region === region);
         return [...pool].sort((a, b) => b.lp - a.lp).map((e, i) => ({ ...e, rank: i + 1 }));
     }, [entries, region]);
 
     // Apply the search box, then the "sort by" choice
     const rows = useMemo(() => {
-        const q = search.trim().toLowerCase();
+        const q = search.split('#')[0].trim().toLowerCase();
         const filtered = q ? ranked.filter((e) => e.name.toLowerCase().includes(q)) : [...ranked];
 
         if (sortKey === 'winRate') filtered.sort((a, b) => winRateOf(b) - winRateOf(a));
@@ -131,6 +137,8 @@ export default function Leaderboard() {
     const handleRegionChange = (value: string) => {
         setRegion(value as RegionFilter);
         setVisible(PAGE_SIZE);
+        setLookup(null);
+        setLookupError('');
     };
 
     return (
@@ -197,10 +205,18 @@ export default function Leaderboard() {
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 3 }}>
                     <TextField
                         placeholder="Search players"
+
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter' && isRiotId) handleLookup();
+                        }}
+
                         value={search}
+
                         onChange={(e) => {
                             setSearch(e.target.value);
                             setVisible(PAGE_SIZE);
+                            setLookup(null);
+                            setLookupError('');
                         }}
                         slotProps={{
                             input: {
@@ -223,7 +239,51 @@ export default function Leaderboard() {
                         <MenuItem value="winRate">Sort by win rate</MenuItem>
                         <MenuItem value="games">Sort by games played</MenuItem>
                     </TextField>
+
+                    {isRiotId && (
+                        <Button
+                            onClick={handleLookup}
+                            disabled={lookupLoading}
+                            sx={{ backgroundColor: accentColor, color: '#1a1408', fontWeight: 600, px: 3, '&:hover': { backgroundColor: '#C9A75E' } }}
+                        >
+                            {lookupLoading ? (
+                                <CircularProgress size={20} sx={{ color: '#1a1408' }} />
+                            ) : region === 'ALL' ? (
+                                'Look up'
+                            ) : (
+                                `Look up in ${region}`
+                            )}
+                        </Button>
+                    )}
                 </Box>
+                
+
+                {lookupError && <Alert severity="warning" sx={{ mb: 3 }}>{lookupError}</Alert>}
+                {lookup && (
+                    <Box sx={{ backgroundColor: cardBg, border: `1px solid ${accentColor}`, borderRadius: 3, p: 3, mb: 3 }}>
+                        <Typography sx={{ color: accentColor, letterSpacing: 2, fontSize: 12, fontWeight: 700, mb: 1 }}>
+                            PLAYER RESULT · {lookup.region}
+                        </Typography>
+                        <Typography sx={{ fontSize: 24, fontWeight: 800 }}>
+                            {lookup.name}
+                            <Typography component="span" sx={{ color: mutedText, fontSize: 18, ml: 0.5 }}>
+                                #{lookup.tag}
+                            </Typography>
+                        </Typography>
+                        {lookup.ranked ? (
+                            <Typography sx={{ mt: 1 }}>
+                                {lookup.tier}
+                                {['Challenger', 'Grandmaster', 'Master'].includes(lookup.tier ?? '') ? '' : ` ${lookup.division}`}
+                                {' · '}{lookup.lp} LP · {lookup.wins}W {lookup.losses}L ·{' '}
+                                {Math.round((lookup.wins / Math.max(lookup.wins + lookup.losses, 1)) * 100)}% win rate
+                            </Typography>
+                        ) : (
+                            <Typography sx={{ color: mutedText, mt: 1 }}>
+                                No Ranked Solo/Duo rank found in {lookup.region}. Check the region tab, or they may be unranked.
+                            </Typography>
+                        )}
+                    </Box>
+                )}
 
                 {/* Ranking table */}
                 {loading ? (
