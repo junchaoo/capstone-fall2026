@@ -14,7 +14,8 @@ function Home() {
         </div>
 
         <nav aria-label='Main navigation'>
-          <a href='#'>Leaderboard</a>
+          <a href='/leaderboard'>Leaderboard</a>
+          <a href='/streamer'>Streamers</a>
           <Link to='/pros'>Pros</Link>
           <a href='#'>Features</a>
           <a href='#'>Community</a>
