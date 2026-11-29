@@ -1,3 +1,4 @@
+
 # Logs
 logs
 *.log
@@ -22,9 +23,13 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-# Python / backend
+# Environment variables and secrets
+.env
+
+# Python virtual environment and cache
 venv/
 __pycache__/
 *.pyc
+
+# Local SQLite databases
 *.db
-.env

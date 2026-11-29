@@ -14,11 +14,11 @@ function Home() {
         </div>
 
         <nav aria-label='Main navigation'>
-          <a href='/leaderboard'>Leaderboard</a>
-          <a href='/streamer'>Streamers</a>
-          <Link to='/pros'>Pros</Link>
+          <Link to='/comparison'>Player Comparison</Link>
           <a href='#'>Features</a>
           <a href='#'>Community</a>
+          <Link to='/champions'>Champions</Link>
+          <Link to='/items'>Items</Link>
           <Link to='/login' className='signup-button'>
             Sign In
           </Link>
@@ -43,8 +43,12 @@ function Home() {
             </p>
 
             <div className='hero-actions'>
-              <button className='primary-btn'>Find Your Profile</button>
-              <button className='secondary-btn'>See Leaderboard</button>
+              <Link to='/champions' className='primary-btn'>
+                Champion Analysis
+              </Link>
+              <Link to='/comparison' className='secondary-btn'>
+                Compare Players
+              </Link>
             </div>
 
             <form
@@ -122,10 +126,10 @@ function Home() {
           <div className='feature-container'>
             <div className='feature-card'>
               <div className='feature-number'>01</div>
-              <h3>Leaderboard</h3>
+              <h3>Player Comparison</h3>
               <p>
-                See where you stand and compare your rank with other players in
-                a live competitive snapshot.
+                Compare win rate, KDA, and match results side by side with
+                another player.
               </p>
             </div>
 

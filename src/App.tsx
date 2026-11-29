@@ -1,6 +1,9 @@
 import Home from './pages/Home';
-import Login from './pages/Login';
 import Profile from './pages/Profile';
+import ChampionAnalysis from './pages/ChampionAnalysis';
+import ItemRecommendation from './pages/ItemRecommendation';
+import Login from './pages/Login';
+import PlayerComparison from './pages/PlayerComparison';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import ProPlayers from './pages/ProPlayers';
 import Leaderboard from './pages/Leaderboard';
@@ -11,11 +14,14 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path='/' element={<Home />} />
-        <Route path='/login' element={<Login />} />
         <Route path='/profile' element={<Profile />} />
-        <Route path='/pros' element={<ProPlayers />} />
+        <Route path='/pro' element={<ProPlayers />} />
         <Route path='/leaderboard' element={<Leaderboard />} />
         <Route path='/streamer' element = {<Streamers/>} />
+        <Route path='/champions' element={<ChampionAnalysis />} />
+        <Route path='/items' element={<ItemRecommendation />} />
+        <Route path='/comparison' element={<PlayerComparison />} />
+        <Route path='/login' element={<Login />} />
       </Routes>
     </BrowserRouter>
   );
