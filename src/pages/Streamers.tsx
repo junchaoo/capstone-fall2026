@@ -89,7 +89,7 @@ export default function Streamers() {
                     WATCH LEAGUE
                 </Typography>
                 <Typography sx={{ fontSize: { xs: 34, md: 46 }, fontWeight: 800, lineHeight: 1.1, mb: 1.5 }}>
-                    Streamers
+                    Community
                 </Typography>
                 <Typography sx={{ color: mutedText, fontSize: 16, mb: 5, maxWidth: 560 }}>
                     Watch official broadcasts live, or find a creator to follow.
