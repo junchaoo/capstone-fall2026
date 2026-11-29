@@ -35,6 +35,8 @@ REGIONS = {
 
 QUEUE = "RANKED_SOLO_5x5"
 
+DEFAULT_REGIONS = ["NA", "EUW", "EUNE", "KR", "JP", "BR", "OCE"]
+
 # A development key allows about 100 requests per 2 minutes (and 20 per second)
 SECONDS_BETWEEN_CALLS = 1.3
 _last_call = 0.0
@@ -53,7 +55,7 @@ def riot_get(host: str, path: str):
 
         response = requests.get(url, headers={"X-Riot-Token": API_KEY}, timeout=20)
 
-        if response.status_code == 429:  # too many requests: wait as long as Riot says
+        if response.status_code == 429:  #too many requests: wait as long as riot says
             seconds = int(response.headers.get("Retry-After", "10"))
             print(f"  Rate limited, waiting {seconds}s...")
             time.sleep(seconds + 1)
@@ -71,24 +73,14 @@ def riot_get(host: str, path: str):
     return None
 
 
-def fetch_ladder(platform: str, top: int) -> list[dict]:
-    """Challenger + Grandmaster (+ Master only if more players are needed), best LP first."""
-    entries: list[dict] = []
-    for league, tier in (
-        ("challengerleagues", "Challenger"),
-        ("grandmasterleagues", "Grandmaster"),
-        ("masterleagues", "Master"),
-    ):
-        if tier == "Master" and len(entries) >= top:
-            break
-        data = riot_get(platform, f"/lol/league/v4/{league}/by-queue/{QUEUE}")
-        if not data:
-            continue
-        for entry in data.get("entries", []):
-            entries.append({**entry, "_tier": tier})
-
+def fetch_ladder(platform: str) -> list[dict]:
+    """Every Challenger player in the region, best LP first."""
+    data = riot_get(platform, f"/lol/league/v4/challengerleagues/by-queue/{QUEUE}")
+    if not data:
+        return []
+    entries = [{**e, "_tier": "Challenger"} for e in data.get("entries", [])]
     entries.sort(key=lambda e: e.get("leaguePoints", 0), reverse=True)
-    return entries[:top]
+    return entries
 
 
 def get_puuid(platform: str, entry: dict) -> str | None:
@@ -110,7 +102,7 @@ def get_riot_id(account_host: str, puuid: str) -> tuple[str, str]:
     return "", ""
 
 
-def refresh(region_codes: list[str], top: int) -> None:
+def refresh(region_codes: list[str]) -> None:
     if not API_KEY:
         sys.exit("No API key found. Create backend/.env containing:  RIOT_API_KEY=RGAPI-your-key-here")
 
@@ -120,13 +112,13 @@ def refresh(region_codes: list[str], top: int) -> None:
         # Names we already know, so each player is only looked up once
         known = {row.puuid: (row.game_name, row.tag_line) for row in db.query(LadderEntry).all() if row.game_name}
 
-        worst_case_minutes = len(region_codes) * (top + 3) * SECONDS_BETWEEN_CALLS / 60
+        worst_case_minutes = len(region_codes) * 300 * SECONDS_BETWEEN_CALLS / 60
         print(f"Refreshing {len(region_codes)} region(s). Worst case about {worst_case_minutes:.0f} minutes.")
 
         for code in region_codes:
             platform, account_host = REGIONS[code]
             print(f"\n{code}: fetching the ladder...")
-            ladder = fetch_ladder(platform, top)
+            ladder = fetch_ladder(platform)
             if not ladder:
                 print("  No data came back. Keeping the old data for this region.")
                 continue
@@ -167,7 +159,6 @@ def refresh(region_codes: list[str], top: int) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Fetch real ranked ladders from Riot into the database.")
     parser.add_argument("--region", action="append", choices=list(REGIONS), help="region code, can be repeated")
-    parser.add_argument("--top", type=int, default=50, help="players to keep per region (default 50)")
     args = parser.parse_args()
 
-    refresh(args.region or list(REGIONS), args.top)
+    refresh(args.region or DEFAULT_REGIONS)
