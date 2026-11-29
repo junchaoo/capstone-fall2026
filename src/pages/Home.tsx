@@ -15,8 +15,8 @@ function Home() {
 
         <nav aria-label='Main navigation'>
           <Link to='/comparison'>Player Comparison</Link>
-          <a href='#'>Features</a>
-          <a href='#'>Community</a>
+          <Link to='/pro'>Esports</Link>
+          <Link to='/streamer'>Community</Link>
           <Link to='/champions'>Champions</Link>
           <Link to='/items'>Items</Link>
           <Link to='/login' className='signup-button'>
