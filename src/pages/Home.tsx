@@ -15,6 +15,7 @@ function Home() {
 
         <nav aria-label='Main navigation'>
           <Link to='/comparison'>Player Comparison</Link>
+          <Link to='/leaderboard'>Leaderboard</Link>
           <Link to='/pro'>Esports</Link>
           <Link to='/streamer'>Community</Link>
           <Link to='/champions'>Champions</Link>
