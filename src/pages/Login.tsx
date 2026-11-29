@@ -15,7 +15,7 @@ import VisibilityOff from '@mui/icons-material/VisibilityOff';
 const accentColor = '#D9B872';
 const navyBg = '#0B0E1A';
 
-const API_URL = 'http://127.0.0.1:8000';
+import { MY_API_URL } from '../config';
 
 //Turns the error the backend sends into a readable message
 const getErrorMessage = (data: { detail?: unknown }): string => {
@@ -135,7 +135,7 @@ export default function Login(){
         }
         setLoading(true);
         try {
-            const response = await fetch(`${API_URL}/login`, {
+            const response = await fetch(`${MY_API_URL}/login`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, password }),
@@ -172,7 +172,7 @@ export default function Login(){
         }
         setLoading(true);
         try {
-            const response = await fetch(`${API_URL}/signup`, {
+            const response = await fetch(`${MY_API_URL}/signup`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email: signupEmail, password: signupPassword }),
