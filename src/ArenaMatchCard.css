@@ -8,7 +8,7 @@
   margin-left: -5px;
   align-items: center;   
   text-align: center;
-  margin-right: 10px;
+  margin-right: 8px;
 }
 
 .arena-card__info .match-card__duration
@@ -20,6 +20,7 @@
 {
   width: 70px;
   margin-right: 14px;
+  margin-left: 2px;
 }
 
 .match-card__stats

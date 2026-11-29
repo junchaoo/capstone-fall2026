@@ -20,9 +20,9 @@ export async function fetchSummoner(gameName: string, tagLine: string): Promise<
   return res.json();
 }
  
-export async function fetchMatches(puuid: string, count = 10, queue = 1750): Promise<MatchSummary[]>
+export async function fetchMatches(puuid: string, count = 10): Promise<MatchSummary[]> 
 {
-  const res = await fetch(`${API_BASE}/matches?puuid=${puuid}&count=${count}&queue=${queue}`);
+  const res = await fetch(`${API_BASE}/matches?puuid=${puuid}&count=${count}`);
   
   if (!res.ok) throw new Error('Could not load match history');
   return res.json();

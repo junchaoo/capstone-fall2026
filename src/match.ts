@@ -23,6 +23,11 @@ export interface SummonersRiftMatch
   champLevel: number;
   players: MatchPlayer[];
   teamKills: number;
+  itemTooltips: string[];
+  questItemTooltip: string;
+  summonerSpellTooltips: string[];
+  keystoneTooltip: string;
+  secondaryTreeTooltip: string;
 }
 
 export interface MatchPlayer 
@@ -40,6 +45,7 @@ export interface ArenaItem
 {
   iconUrl: string;
   prismatic: boolean;
+  tooltip: string;
 }
 
 export interface ArenaTeamPlayer
@@ -83,6 +89,7 @@ export interface ArenaAugment
   name: string;
   iconUrl: string | null;
   rarity: number;
+  description: string;
 }
 
 export type MatchSummary = SummonersRiftMatch | ArenaMatch;

@@ -20,16 +20,19 @@ interface SummonersRiftMatchCardProps
   const QUEUE_NAMES: Record<number, string> = 
   {
     420: 'Ranked Solo/Duo',
+    430: 'Blind Pick',
     440: 'Ranked Flex',
     400: 'Normal Draft',
     450: 'ARAM',
+    480: 'Swiftplay',
+    710: 'Ranked 5s',
   };
 
 export default function SummonersRiftMatchCard({ match }: SummonersRiftMatchCardProps) 
 {
   const roleIcon = ROLE_ICONS[match.teamPosition];
 
-  const queueName = QUEUE_NAMES[match.queueId];
+  const queueName = QUEUE_NAMES[match.queueId] ?? `Queue ${match.queueId}`;
 
   const [spell1, spell2] = match.summonerSpellIconUrls; // spell1 on D hotkey, spell2 on F hotkey
 
@@ -66,12 +69,13 @@ export default function SummonersRiftMatchCard({ match }: SummonersRiftMatchCard
           {/* summoner spells and runes */}
           <div className="match-card__loadout">
             <div className="match-card__spells">
-              <Slot url={spell1} className="match-card__slot--spell" />
-              <Slot url={spell2} className="match-card__slot--spell" />
+              <Slot url={spell1} title={match.summonerSpellTooltips[0]} className="match-card__slot--spell"/>
+              <Slot url={spell2} title={match.summonerSpellTooltips[1]} className="match-card__slot--spell"/>
+
             </div>
             <div className="match-card__runes">
-              <Slot url={match.keystoneIconUrl} className="match-card__slot--rune match-card__slot--keystone" />
-              <Slot url={match.secondaryTreeIconUrl} className="match-card__slot--rune match-card__slot--secondary" />
+              <Slot url={match.keystoneIconUrl} title={match.keystoneTooltip} className="match-card__slot--rune match-card__slot--keystone"/>
+              <Slot url={match.secondaryTreeIconUrl} title={match.secondaryTreeTooltip} className="match-card__slot--rune match-card__slot--secondary"/>
             </div>
           </div>
         </div>
@@ -98,19 +102,19 @@ export default function SummonersRiftMatchCard({ match }: SummonersRiftMatchCard
 
       {/* items + tricket and vision score */}
       <div className="match-card__build">
-        <Slot url={item0} className="match-card__slot--item" />
-        <Slot url={item1} className="match-card__slot--item" />
-        <Slot url={item2} className="match-card__slot--item" />
-        <Slot url={trinket} className="match-card__slot--trinket" />
+        <Slot url={item0} title={match.itemTooltips[0]} className="match-card__slot--item"/>
+        <Slot url={item1} title={match.itemTooltips[1]} className="match-card__slot--item"/>
+        <Slot url={item2} title={match.itemTooltips[2]} className="match-card__slot--item"/>
+        <Slot url={trinket} title={match.itemTooltips[6]} className="match-card__slot--trinket"/>
 
         <div className="match-card__vision" title="Vision score">
           <span className="match-card__vision-value">{match.visionScore}</span>
         </div>
 
-        <Slot url={item3} className="match-card__slot--item" />
-        <Slot url={item4} className="match-card__slot--item" />
-        <Slot url={item5} className="match-card__slot--item" />
-        <Slot url={match.questItemIconUrl} className="match-card__slot--trinket" />
+        <Slot url={item3} title={match.itemTooltips[3]} className="match-card__slot--item"/>
+        <Slot url={item4} title={match.itemTooltips[4]} className="match-card__slot--item"/>
+        <Slot url={item5} title={match.itemTooltips[5]} className="match-card__slot--item"/>
+        <Slot url={match.questItemIconUrl} title={match.questItemTooltip} className="match-card__slot--trinket"/>
       </div>
 
       {/* players in the match */}

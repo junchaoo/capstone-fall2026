@@ -5,6 +5,11 @@ import './ArenaMatchCard.css';
 
 const PLACEMENT_LABELS = ['', '1st', '2nd', '3rd'];
 
+function augmentTitle(name: string, description: string): string
+{
+  return description ? `${name} - ${description}` : name;
+}
+
 export default function ArenaMatchCard({ match }: { match: ArenaMatch })
 {
   const placementLabel = PLACEMENT_LABELS[match.placement] ?? `${match.placement}th`;
@@ -56,11 +61,11 @@ export default function ArenaMatchCard({ match }: { match: ArenaMatch })
               key={i}
               src={aug.iconUrl}
               alt={aug.name}
-              title={aug.name}
+              title={augmentTitle(aug.name, aug.description)}
               className={`arena-card__augment arena-card__augment--rarity-${aug.rarity}`}
             />
           ) : (
-            <div key={i} title={aug.name} className="arena-card__augment arena-card__augment--unknown"></div>
+            <div key={i} title={augmentTitle(aug.name, aug.description)} className="arena-card__augment arena-card__augment--unknown"></div>
           );
         })}
       </div>
@@ -74,6 +79,7 @@ export default function ArenaMatchCard({ match }: { match: ArenaMatch })
               src={item.iconUrl}
               alt=""
               className={`arena-card__item ${item.prismatic ? 'arena-card__item--prismatic' : ''}`}
+              title={item.tooltip}
             />
           ) : (
             <div key={i} className="arena-card__item arena-card__item--empty" />

@@ -1,8 +1,10 @@
 import os
+import re
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from riotwatcher import LolWatcher, RiotWatcher, ApiError
 from dotenv import load_dotenv
+from rich import print
 import requests
 
 load_dotenv()
@@ -25,6 +27,7 @@ _ddragon_version_cache = None
 _rune_cache = None
 _spell_cache = None
 _augment_cache = None
+_item_cache = None
 
 def get_latest_version():
     """Data Dragon needs patch version for image URLs.
@@ -34,6 +37,22 @@ def get_latest_version():
         versions = requests.get("https://ddragon.leagueoflegends.com/api/versions.json").json()
         _ddragon_version_cache = versions[0]
     return _ddragon_version_cache
+
+@app.get("/api/debug/queues")
+def debug_queues(puuid: str, region: str = "americas", count: int = 10, start: int = 0):
+    match_ids = lol_watcher.match.matchlist_by_puuid(region, puuid, start=start, count=count)  # no queue filter
+    results = []
+    for match_id in match_ids:
+        info = lol_watcher.match.by_id(region, match_id)["info"]
+        results.append({
+            "matchId": match_id,
+            "queueId": info["queueId"],
+            "gameMode": info["gameMode"],
+            "gameType": info.get("gameType"),
+            "endedAt": info.get("gameEndTimestamp"),   # milliseconds since 1970
+            "players": len(info["participants"]),
+        })
+    return results
 
 
 @app.get("/api/summoner")
@@ -54,16 +73,35 @@ def get_summoner(gameName: str, tagLine: str, region: str = "americas", platform
         "profileIconUrl": f"https://ddragon.leagueoflegends.com/cdn/{version}/img/profileicon/{summoner['profileIconId']}.png",
     }
 
+# 400 normal draft, 420 ranked solo/duo, 430 blind pick, 440 ranked flex
+# 450 ARAM, 490 swiftplay, 1750 arena, 710 ranked 5's
+GAME_QUEUES = [400, 420, 430, 440, 450, 480, 1750, 710]
 
 @app.get("/api/matches")
-def get_matches(puuid: str, region: str = "americas", count: int = 10, queue: int = 1750):
-    # queue defaults to 420 = Ranked Solo/Duo
+def get_matches(puuid: str, region: str = "americas", count: int = 10, queues: str = ""):
+    # queues is an optional comma-separated override, e.g. "420,1750". empty means every queue in GAME_QUEUES
+    queue_ids = [int(q) for q in queues.split(",")] if queues else GAME_QUEUES
+
     try:
-        match_ids = lol_watcher.match.matchlist_by_puuid(region, puuid, count=count, queue=queue)
-        matches = [
-            summarize(lol_watcher.match.by_id(region, match_id), puuid)
-            for match_id in match_ids
-        ]
+        # one cheap ID-list call per queue, merged into one set
+        match_ids = set()
+        for queue in queue_ids:
+            match_ids.update(
+                lol_watcher.match.matchlist_by_puuid(region, puuid, count=count, queue=queue)
+            )
+
+        # sort matches newest-first and keep only `count` of them
+        newest = sorted(match_ids, key=lambda m: int(m.split("_")[1]), reverse=True)[:count]
+
+        # only fetch match summarizes for the games we're keeping
+        matches = []
+        for match_id in newest:
+            raw = lol_watcher.match.by_id(region, match_id)
+            try:
+                matches.append(summarize(raw, puuid))
+            except (KeyError, StopIteration) as err:
+                # one unexpected game shouldn't blank the whole list
+                print(f"Skipping {match_id}: {err!r}")
     except ApiError as err:
         raise HTTPException(status_code=err.response.status_code, detail=str(err))
 
@@ -79,7 +117,12 @@ def get_spell_lookup():
         ).json()["data"]
 
         _spell_cache = {
-            int(spell["key"]): f"https://ddragon.leagueoflegends.com/cdn/{version}/img/spell/{spell['image']['full']}"
+            int(spell["key"]): 
+            {
+                "iconUrl": f"https://ddragon.leagueoflegends.com/cdn/{version}/img/spell/{spell['image']['full']}",
+                "name": spell["name"],
+                "description": spell["description"],
+            }
             for spell in spells.values()
         }
     return _spell_cache
@@ -95,18 +138,77 @@ def get_rune_lookup():
 
         lookup = {}
         for tree in trees:
-            lookup[tree["id"]] = f"https://ddragon.leagueoflegends.com/cdn/img/{tree['icon']}"
+            lookup[tree["id"]] = {
+                "iconUrl": f"https://ddragon.leagueoflegends.com/cdn/img/{tree['icon']}",
+                "name": tree["name"],
+                "description": "",
+            }
             for slot in tree["slots"]:
                 for rune in slot["runes"]:
-                    lookup[rune["id"]] = f"https://ddragon.leagueoflegends.com/cdn/img/{rune['icon']}"
+                    lookup[rune["id"]] = {
+                        "iconUrl": f"https://ddragon.leagueoflegends.com/cdn/img/{rune['icon']}",
+                        "name": rune["name"],
+                        "description": clean_description(rune.get("shortDesc", "")),
+                    }
         _rune_cache = lookup
     return _rune_cache
+
+def get_item_lookup():
+    """maps item IDs to name + plain-text description. fetched once, then cached."""
+    global _item_cache
+    if _item_cache is None:
+        version = get_latest_version()
+        data = requests.get(
+            f"https://ddragon.leagueoflegends.com/cdn/{version}/data/en_US/item.json"
+        ).json()["data"]
+        _item_cache = {
+            int(item_id): {
+                "name": item["name"],
+                "description": clean_description(item.get("description", "")),
+            }
+            for item_id, item in data.items()
+        }
+    return _item_cache
+
+def tooltip(name, description=""):
+    # 'Name - description', or just the name when there's no description
+    return f"{name} - {description}" if description else name
+
+
+def item_tooltip(item_id, item_info):
+    item = item_info.get(item_id)
+    return tooltip(item["name"], item["description"]) if item else ""
 
 ARENA_AUGMENTS_URL = "https://raw.communitydragon.org/latest/cdragon/arena/en_us.json"
 CHERRY_AUGMENTS_URL = "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/cherry-augments.json"
 
 RARITY_VALUES = {"kSilver": 0, "kGold": 1, "kPrismatic": 2}
 
+AUGMENT_DESCRIPTIONS = { 
+    220: "When you attack, fire X bolts dealing physical damage and applying On-Hit effects at 20% effectiveness.", # fan the hammer prismatic
+    226: "Gain 2/3/4 Stat Anvils!", # stats! silver
+    227: "Gain 3/4/5 Stat Anvils!", # stats on stats! gold
+    228: "Gain 4/5/6 Stat Anvils!", # stats on stats on stats! prismatic
+    374: "Your Q gains 50/75% increased damage and 30/50% increased Healing and Shielding.\nYour Q loses 50 Ability Haste.", # rice and chicken gold
+    375: "Your W gains 50/75% increased damage and 30/50% increased Healing and Shielding.\nYour W loses 50 Ability Haste.", # rice and fish gold
+    376: "Your E gains 50/75% increased damage and 30/50% increased Healing and Shielding.\nYour E loses 50 Ability Haste.", # rice and pork gold
+    379: "Autocast a fireball that bounces X times, damaging enemies.", # wild fire prismatic
+    1034: "Gain a Spell Shield every 20/10 seconds that blocks the next enemy Ability.", # veil of warding silver
+    1325: "Lose percentage Maximum Health for extra percentage True Damage.", # glass cannon prismatic
+    1333: "Reaching 35% Health: gain a massive decaying shield, Movement Speed, and shrink in size.", # escape plan silver
+    2009: "Gain 12.5% (+5% per 100 AP) Critical Strike Chance and 25% (+5% per 100 AP) Attack Speed.", # zealot silver
+    2010: "Your Critical Strikes apply On-Hit effects an additional 1/2 time(s). Gain 25% Crit chance.", # double tap prismatic
+    2016: "Basic attacks apply On-Hit damage scaling with Maximum Mana, which can Critically Strike.", # juiced silver
+    2132: "Gain 10% (+3.5% per 100 AP) Omnivamp", # warlock juicebox gold
+    2134: "On Ultimate cast, spawn a zone that grants 50 Ability Haste and 40% Movement Speed.\nWhile inside, it fires magic damaging missiles that deal 20% of your damage.", # surge field prismatic
+    1373: "Takedowns makes you smaller and grant Ability Haste and Movement Speed.\nLose 25/0% of stacks on death.", # shrink engine gold
+    390: "At the start of each round, transform into a random augment at max level.", # unstable transmutation gold
+    380: "Each round, when your team triggers Combo Breaker, \nyour immobilizing effects do bonus damage based on 35/45% of your max health.", # mercy gold
+    1413: "Using your ultimate Taunts nearby enemies and grants you damage reduction.", # stuck in here with me prismtaic
+    1379: "Gain 100% Attack Speed. \nIncrease Sword of Blossoming Dawn's healing to 250% when you attack enemy champions.", # upgrade sword of blossoming dawn prismatic
+    2107: "Damaging enemy champions with Attacks or Abilities grants stacks. At max stacks, you revive empowered upon death.", # hellbent prismatic
+    1405: "Gain 150/300 Movement Speed when damaging an enemy champion with an ability, decaying over 0.75 seconds.", # speed demon silver
+}
 
 def fetch_json(url):
     try:
@@ -121,6 +223,28 @@ def cdragon_asset_url(path):
     relative = path.replace("/lol-game-data/assets/", "", 1).lower()
     return f"https://raw.communitydragon.org/latest/game/{relative}"
 
+
+def clean_description(text, data_values=None):
+    """turns Riot's description markup into plain text."""
+    if not text:
+        return ""
+    data_values = data_values or {}
+
+    def fill(match):
+        name, _, factor = match.group(1).partition("*")   # "DamageMod*100" -> "DamageMod", "100"
+        values = data_values.get(name)
+        # only trust a number when every entry agrees, since we can't tell which one applies
+        if isinstance(values, list) and values and len(set(values)) == 1:
+            return f"{values[0] * (float(factor) if factor else 1):g}"
+        return "X"
+
+    text = re.sub(r"@([^@]+)@", fill, text)   # swap placeholders for numbers (or "X" if augment has upgrades)
+    text = re.sub(r"<br\s*/?>", "\n", text)   # keeps line breaks
+    text = re.sub(r"<[^>]+>", "", text)       # tags e.g. <healing>
+    text = re.sub(r"\{\{[^}]*\}\}", "", text) # leftover template tokens e.g. @HealthThreshold*100@%
+    text = re.sub(r"%i:[^%]*%", "", text) 
+    text = re.sub(r"[ \t]{2,}", " ", text)
+    return text.strip()
 
 def get_augment_lookup():
     """maps augment IDs to name, icon URL and rarity. fetched once, then cached."""
@@ -140,9 +264,10 @@ def get_augment_lookup():
             "name": aug["name"],
             "iconUrl": f"https://raw.communitydragon.org/latest/game/{icon}" if icon else None,
             "rarity": aug.get("rarity", 0),
+            "description": clean_description(aug.get("desc"), aug.get("dataValues")),
         }
 
-    # 2. cherry-augments.json: fills in the ARAM Mayhem ("kiwi") augments the arena file is missing.
+    # 2. cherry-augments.json: fills in the ARAM Mayhem ("kiwi") augments that the arena file is missing.
     #    setdefault means an ID already found in the arena file is never overwritten.
     for aug in cherry or []:
         icon_path = aug.get("augmentSmallIconPath")
@@ -150,18 +275,25 @@ def get_augment_lookup():
             "name": aug.get("nameTRA") or aug.get("augmentNameId", ""),
             "iconUrl": cdragon_asset_url(icon_path) if icon_path else None,
             "rarity": RARITY_VALUES.get(aug.get("rarity"), 0),
+            "description": clean_description(aug.get("summaryDescription")),
         })
+
+    # manual descriptions for augments the data files leave blank
+    for aug_id, text in AUGMENT_DESCRIPTIONS.items():
+        if aug_id in lookup and text:
+            lookup[aug_id]["description"] = text
 
     if arena is not None and cherry is not None:
         _augment_cache = lookup   # only cache a complete result, so a failed download is retried
     return lookup
 
-def arena_item(item_id, version):
+def arena_item(item_id, version, item_info):
     if item_id == 0:
         return None
     return {
         "iconUrl": f"https://ddragon.leagueoflegends.com/cdn/{version}/img/item/{item_id}.png",
         "prismatic": item_id in PRISMATIC_ID_RANGE,
+        "tooltip": item_tooltip(item_id, item_info),
     }
 
 def summarize_arena_match(match, puuid):
@@ -170,7 +302,8 @@ def summarize_arena_match(match, puuid):
     version = get_latest_version()
 
     # item6 (arcane sweeper) is skipped because everyone has it no matter what
-    items = [arena_item(player.get(f"item{i}", 0), version) for i in range(6)]
+    item_info = get_item_lookup()
+    items = [arena_item(player.get(f"item{i}", 0), version, item_info) for i in range(6)]
 
     # augment slots 1-6; 0 means that slot is empty
     augment_ids = [
@@ -180,10 +313,11 @@ def summarize_arena_match(match, puuid):
 
     augments = get_augment_lookup()
     augment_data = [
-        augments.get(aug_id) or {"name": f"Augment {aug_id}", "iconUrl": None, "rarity": 0}
+        None if aug_id == 0
+        else (augments.get(aug_id) or {"name": f"Augment {aug_id}", "iconUrl": None, "rarity": 0, "description": ""})
         for aug_id in augment_ids
     ]
-
+    
 
 
     # groups players into teams by playerSubteamId, then orders the teams by placement
@@ -256,11 +390,13 @@ def summarize_match(match, puuid):
     )
 
     spells = get_spell_lookup()
+    spell_list = [spells.get(player["summoner1Id"]), spells.get(player["summoner2Id"])]
     items = [player.get(f"item{i}", 0) for i in range(7)]
+    item_info = get_item_lookup()
     runes = get_rune_lookup()
     styles = {s["description"]: s for s in player["perks"]["styles"]}
-    keystone_id = styles["primaryStyle"]["selections"][0]["perk"]
-    secondary_tree_id = styles["subStyle"]["style"]
+    keystone = runes.get(styles["primaryStyle"]["selections"][0]["perk"])
+    secondary_tree = runes.get(styles["subStyle"]["style"])
 
     return {
         "kind": "summonersRift",
@@ -284,16 +420,18 @@ def summarize_match(match, puuid):
             f"https://ddragon.leagueoflegends.com/cdn/{version}/img/item/{player['roleBoundItem']}.png"
             if player.get("roleBoundItem") else None
         ),
-        "teamPosition": player["teamPosition"],
+        "teamPosition": player.get("teamPosition", ""),
         "visionScore": player["visionScore"],
         "gameEndTimestamp": info.get("gameEndTimestamp") or info["gameStartTimestamp"],
-        "summonerSpellIconUrls": [
-            spells.get(player["summoner1Id"]),
-            spells.get(player["summoner2Id"]),
-        ],
+        "summonerSpellIconUrls": [s["iconUrl"] if s else None for s in spell_list],
+        "summonerSpellTooltips": [tooltip(s["name"], s["description"]) if s else "" for s in spell_list],
         "cs": player.get("totalMinionsKilled", 0) + player.get("neutralMinionsKilled", 0),
-        "keystoneIconUrl": runes.get(keystone_id),
-        "secondaryTreeIconUrl": runes.get(secondary_tree_id),
+        "keystoneIconUrl": keystone["iconUrl"] if keystone else None,
+        "keystoneTooltip": tooltip(keystone["name"], keystone["description"]) if keystone else "",
+        "secondaryTreeIconUrl": secondary_tree["iconUrl"] if secondary_tree else None,
+        "secondaryTreeTooltip": tooltip(secondary_tree["name"]) if secondary_tree else "",
+        "itemTooltips": [item_tooltip(item_id, item_info) for item_id in items],
+        "questItemTooltip": item_tooltip(player.get("roleBoundItem", 0), item_info),
         "champLevel": player["champLevel"],
         "players": players,
         "teamKills": team_kills,
