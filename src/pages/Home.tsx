@@ -1,10 +1,13 @@
 import './Home.css';
 import backgroundVideo from '../assets/gameplay.mov';
 import { Link, useNavigate } from 'react-router-dom';
+import { useAuth, logout } from '../auth';
 
 function Home() {
   const navigate = useNavigate();
 
+  const { loggedIn } = useAuth(); 
+  
   return (
     <div className='home-page'>
       <header className='topbar'>
@@ -20,9 +23,21 @@ function Home() {
           <Link to='/streamer'>Community</Link>
           <Link to='/champions'>Champions</Link>
           <Link to='/items'>Items</Link>
-          <Link to='/login' className='signup-button'>
-            Sign In
-          </Link>
+          {loggedIn ? (
+            <>
+              <Link to='/profile' className='signup-button'>My Profile</Link>
+              <button
+                type='button'
+                className='signup-button'
+                onClick={logout}
+                style={{ border: 'none', cursor: 'pointer', font: 'inherit' }}
+              >
+                Log out
+              </button>
+            </>
+          ) : (
+            <Link to='/login' className='signup-button'>Sign In</Link>
+          )}
         </nav>
       </header>
 
