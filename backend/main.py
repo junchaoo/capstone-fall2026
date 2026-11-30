@@ -1,10 +1,3 @@
-"""
-    uvicorn main:app --reload
-
-Then visit http://127.0.0.1:8000/docs to see and test the endpoints
-in an interactive auto-generated page (a nice built-in FastAPI feature).
-"""
-
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
@@ -14,13 +7,15 @@ from models import User
 from auth import hash_password, verify_password, create_access_token
 from pros import router as pros_router
 from leaderboard import router as leaderboard_router
+from me import router as me_router
 
-# Creates the sqlite file and users table on first run if they dont exist yet
+#creates the sqlite file and users table on first run if they dont exist yet
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI()
 app.include_router(leaderboard_router)
 app.include_router(pros_router)
+app.include_router(me_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -49,12 +44,12 @@ class TokenResponse(BaseModel):
 
 @app.post("/signup", response_model=TokenResponse)
 def signup(payload: SignupRequest, db: Session = Depends(get_db)):
-    # Check if the email is already registered
+    #check if the email is already registered
     existing_user = db.query(User).filter(User.email == payload.email).first()
     if existing_user:
         raise HTTPException(status_code=400, detail="Email already registered")
 
-    # Create and save the new user with a hashed password
+    #create and save the new user with a hashed password
     new_user = User(
         email=payload.email,
         hashed_password=hash_password(payload.password),
@@ -63,7 +58,7 @@ def signup(payload: SignupRequest, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(new_user)
 
-    # Log them in immediately by returning a token
+    #log them in immediately by returning a token
     token = create_access_token({"sub": new_user.email})
     return TokenResponse(access_token=token)
 
@@ -71,9 +66,6 @@ def signup(payload: SignupRequest, db: Session = Depends(get_db)):
 @app.post("/login", response_model=TokenResponse)
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == payload.email).first()
-
-    # Same error message for "no such user" and "wrong password" —
-    # this is intentional, so attackers can't tell which one was wrong.
     if not user or not verify_password(payload.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid email or password")
 
