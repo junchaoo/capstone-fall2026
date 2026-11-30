@@ -74,3 +74,14 @@ class LadderEntry(Base):
     wins = Column(Integer, nullable=False, default=0)
     losses = Column(Integer, nullable=False, default=0)
     updated_at = Column(DateTime, nullable=False)         #when this row was fetched 
+
+class LinkedAccount(Base):
+    """what league account uses what account"""
+    __tablename__ = "linked_accounts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    email = Column(String, unique=True, index=True, nullable=False)
+    region = Column(String, nullable=False, default="NA")
+    puuid = Column(String, nullable=False)
+    game_name = Column(String, nullable=False)
+    tag_line = Column(String, nullable=False)
