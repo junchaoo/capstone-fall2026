@@ -7,9 +7,10 @@ import PauseIcon from '@mui/icons-material/Pause';
 import VolumeUpIcon from '@mui/icons-material/VolumeUp';
 import VolumeOffIcon from '@mui/icons-material/VolumeOff';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import Visibility from '@mui/icons-material/Visibility';
 import VisibilityOff from '@mui/icons-material/VisibilityOff';
+import { saveToken } from '../auth';
 
 //accent color used for inputs, checkbox, and button
 const accentColor = '#D9B872';
@@ -17,14 +18,15 @@ const navyBg = '#0B0E1A';
 
 import { MY_API_URL } from '../config';
 
-//Turns the error the backend sends into a readable message
+//turns the error the backend sends into a readable message
 const getErrorMessage = (data: { detail?: unknown }): string => {
     if (typeof data.detail === 'string') return data.detail;
     if (Array.isArray(data.detail)) return 'Please enter a valid email address and password.';
     return 'Something went wrong. Please try again.';
 };
 
-// Shared look for the text boxes and their labels
+
+//shared look for the text boxes and their labels
 const fieldSx = {
     '& .MuiOutlinedInput-root': {
         backgroundColor: 'rgba(255,255,255,0.04)',
@@ -41,7 +43,10 @@ const labelSx = { color: '#cfd3e0', fontSize: 13, fontWeight: 600, mb: 0.75 };
 
 export default function Login(){
     const navigate = useNavigate();
+    const location = useLocation();
 
+    // Back to the page that asked for a login or the profile
+    const afterLogin = (location.state as { from?: string } | null)?.from ?? '/profile';
     // Form field values
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
@@ -148,9 +153,8 @@ export default function Login(){
             }
 
             // "Stay signed in" decides where the token is kept
-            const storage = staySignedIn ? localStorage : sessionStorage;
-            storage.setItem('token', data.access_token);
-            navigate('/');
+            saveToken(data.access_token, staySignedIn);
+            navigate(afterLogin);
         } catch {
             setError('Cannot reach the server. Is the backend running?');
         } finally {
@@ -184,8 +188,8 @@ export default function Login(){
                 return;
             }
 
-            sessionStorage.setItem('token', data.access_token);
-            navigate('/');
+            saveToken(data.access_token, false);
+            navigate(afterLogin);
         } catch {
             setError('Cannot reach the server. Is the backend running?');
         } finally {
