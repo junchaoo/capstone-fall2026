@@ -10,6 +10,7 @@ from riotwatcher import ApiError, LolWatcher, RiotWatcher
 from sqlalchemy.orm import Session
 
 from database import get_db
+import itr
 from itr import (
     CORE_QUEUES,
     get_item_details,
@@ -69,6 +70,29 @@ COMPONENT_EXCLUSIONS = {
     3191, 3211, 3340, 3363, 3364, 3801, 3802, 3803, 4630, 4632,
     4642, 6660, 6670,
 }
+
+CHAMPION_TIPS_CACHE: dict[str, dict] = {}
+
+
+def _resolve_ddragon_champion_id(champion_name: str) -> str:
+    clean_query = "".join(ch for ch in champion_name.strip().lower() if ch.isalnum())
+    aliases = {
+        "wukong": "MonkeyKing",
+        "nunuwillump": "Nunu",
+        "renataglasc": "Renata",
+    }
+    if clean_query in aliases:
+        return aliases[clean_query]
+
+    for champ in itr.CHAMPION_MAP.values():
+        champ_id = str(champ.get("id", ""))
+        champ_display = str(champ.get("name", ""))
+        norm_id = "".join(ch for ch in champ_id.lower() if ch.isalnum())
+        norm_name = "".join(ch for ch in champ_display.lower() if ch.isalnum())
+        if clean_query in (norm_id, norm_name) and champ_id:
+            return champ_id
+
+    return champion_name.strip()
 
 
 def normalize_role_variants(role: str) -> list[str]:
@@ -619,14 +643,12 @@ def get_item_recommendations(
             all_item_ids = parse_item_ids(match.items_json)
             core_slots = all_item_ids[:6]
 
-            # 1. Starters from regular item0..item5 slots
             for item_id in set(core_slots):
                 if item_id in STARTER_IDS:
                     starter_stats.setdefault(item_id, {"wins": 0, "games": 0})
                     starter_stats[item_id]["games"] += 1
                     starter_stats[item_id]["wins"] += win
 
-            # 1b. Jungle companions across ALL slots (including quest / roleBoundItem)
             if is_jungle_role:
                 pets_found = [item_id for item_id in all_item_ids if item_id in JUNGLE_PET_IDS]
                 if pets_found:
@@ -635,8 +657,6 @@ def get_item_recommendations(
                     pet_stats[chosen_pet]["games"] += 1
                     pet_stats[chosen_pet]["wins"] += win
 
-            # 2. Boots across ALL slots (including Bot quest/7th slot or appended roleBoundItem).
-            # For MIDDLE, surface Tier 3 upgraded boots whenever present.
             boots_found = [item_id for item_id in all_item_ids if item_id in ALL_BOOTS_IDS]
             if boots_found:
                 if is_mid_role:
@@ -649,7 +669,6 @@ def get_item_recommendations(
                 boot_stats[chosen_boot]["games"] += 1
                 boot_stats[chosen_boot]["wins"] += win
 
-            # 3. Completed legendaries from regular slots (excluding starters, pets, boots, components)
             excluded_ids = STARTER_IDS | JUNGLE_PET_IDS | ALL_BOOTS_IDS | COMPONENT_EXCLUSIONS
             completed_legendaries = [
                 item_id for item_id in core_slots if item_id > 0 and item_id not in excluded_ids
@@ -981,3 +1000,53 @@ def get_champion_counters(
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
+
+
+@router.get("/api/champions/{champion_name}/tips")
+async def get_champion_tips(champion_name: str):
+    """Fetch official Data Dragon ally_tips and enemy_tips for a champion."""
+    version = itr.DDRAGON_VERSION
+    ddragon_id = _resolve_ddragon_champion_id(champion_name)
+    cache_key = f"{version}:{ddragon_id.lower()}"
+
+    if cache_key in CHAMPION_TIPS_CACHE:
+        return CHAMPION_TIPS_CACHE[cache_key]
+
+    url = f"https://ddragon.leagueoflegends.com/cdn/{version}/data/en_US/champion/{ddragon_id}.json"
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            response = await client.get(url)
+            if response.status_code == 404:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"Champion '{champion_name}' was not found in Data Dragon.",
+                )
+            response.raise_for_status()
+            payload = response.json()
+    except HTTPException:
+        raise
+    except httpx.HTTPError as err:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Failed to fetch champion tips from Data Dragon: {str(err)}",
+        )
+
+    champ_data = payload.get("data", {}).get(ddragon_id)
+    if not champ_data:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No Data Dragon detail entry returned for '{ddragon_id}'.",
+        )
+
+    result = {
+        "champion_id": ddragon_id,
+        "champion_name": champ_data.get("name", champion_name),
+        "title": champ_data.get("title", ""),
+        "tags": champ_data.get("tags", []),
+        "ally_tips": champ_data.get("allytips", []),
+        "enemy_tips": champ_data.get("enemytips", []),
+        "source": "data_dragon",
+        "version": version,
+    }
+    CHAMPION_TIPS_CACHE[cache_key] = result
+    return result

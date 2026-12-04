@@ -37,3 +37,14 @@ class MatchRecord(Base):
     summoner2_id = Column(Integer, nullable=True)
     runes_json = Column(String, nullable=True)
     skill_order_json = Column(String, nullable=True)
+
+class ChampionRankingSnapshot(Base):
+    __tablename__ = "champion_ranking_snapshots"
+
+    id = Column(Integer, primary_key=True)
+    players_json = Column(String, nullable=False, default="{}")
+    updated_at = Column(String, nullable=True)
+    last_attempt_at = Column(String, nullable=True)
+    status = Column(String, nullable=False, default="pending")
+    error = Column(String, nullable=True)
+    player_count = Column(Integer, nullable=False, default=0)
