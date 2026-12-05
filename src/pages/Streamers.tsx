@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Box, Button, Card, Chip, InputAdornment, Tab, Tabs, TextField, Typography, } from '@mui/material';
+import { Box, Button, CardActionArea ,Card, Chip, InputAdornment, Tab, Tabs, TextField, Typography, } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import SearchIcon from '@mui/icons-material/Search';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { streamers, twitchUrl } from '../data/streamers';
-
+import { Collapse, Stack} from '@mui/material';
 
 const accentColor = '#D9B872';
 const navyBg = '#0B0E1A';
@@ -46,8 +46,9 @@ export default function Streamers() {
     const [channel, setChannel] = useState(officialChannels[0].twitch);
     const [search, setSearch] = useState('');
     const [language, setLanguage] = useState('All');
+    const [expandedAccounts, setExpandedAccounts] = useState<Record<string, boolean>>({});
 
-    const selectedChannel = officialChannels.find((c) => c.twitch === channel) ?? officialChannels[0];
+    const selectedChannel = streamers.find((s) => s.twitch === channel) ?? officialChannels[0];
 
     // Twitch only plays an embed
     const parent = window.location.hostname;
@@ -97,11 +98,11 @@ export default function Streamers() {
 
                 {/* Live player */}
                 <Typography sx={{ color: accentColor, letterSpacing: 2, fontSize: 12, fontWeight: 700, mb: 1.5 }}>
-                    OFFICIAL BROADCASTS
+                    NOW WATCHING: {selectedChannel.name.toUpperCase()}
                 </Typography>
                 <Box sx={{ borderBottom: `1px solid ${borderColor}`, mb: 2 }}>
                     <Tabs
-                        value={channel}
+                        value={officialChannels.some((c) => c.twitch === channel) ? channel : false}
                         onChange={(_, value: string) => setChannel(value)}
                         variant="scrollable"
                         scrollButtons="auto"
@@ -215,7 +216,8 @@ export default function Streamers() {
                 </Box>
 
                 <Typography sx={{ color: mutedText, fontSize: 13, mb: 2 }}>
-                    Showing {filtered.length} of {creators.length} creators
+                    Showing {filtered.length} of {creators.length} creators.
+                    Click any creator to watch their stream.
                 </Typography>
 
                 {filtered.length > 0 ? (
@@ -227,25 +229,30 @@ export default function Streamers() {
                         }}
                     >
                         {filtered.map((s) => (
-                            <Card
-                                key={s.twitch}
-                                sx={{
-                                    backgroundColor: cardBg,
-                                    backgroundImage: 'none',
-                                    color: '#fff',
-                                    border: `1px solid ${borderColor}`,
-                                    borderRadius: 3,
-                                    p: 2.5,
-                                    transition: 'transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease',
-                                    '&:hover': {
-                                        transform: 'translateY(-4px)',
-                                        borderColor: accentColor,
-                                        boxShadow: '0 12px 30px rgba(0,0,0,0.5)',
-                                    },
-                                }}
+                        <Card
+                            key={s.twitch}
+                            sx={{
+                                backgroundColor: cardBg,
+                                backgroundImage: 'none',
+                                color: '#fff',
+                                border: `1px solid ${channel === s.twitch ? accentColor : borderColor}`,
+                                borderRadius: 3,
+                                overflow: 'hidden',
+                                transition: 'transform 0.25s ease, border-color 0.25s ease',
+                                '&:hover': {
+                                    transform: 'translateY(-4px)',
+                                    borderColor: accentColor,
+                                    boxShadow: '0 12px 30px rgba(0,0,0,0.5)',
+                                },
+                            }}
+                        >
+                            {/* Clickable creator profile */}
+                            <CardActionArea
+                                onClick={() => setChannel(s.twitch)}
+                                aria-pressed={channel === s.twitch}
+                                sx={{ p: 2.5, color: '#fff', textAlign: 'left' }}
                             >
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
-                                    {/* Gold circle with the first letter (placeholder for a profile picture) */}
                                     <Box
                                         sx={{
                                             width: 52,
@@ -263,45 +270,161 @@ export default function Streamers() {
                                     >
                                         {s.name.charAt(0).toUpperCase()}
                                     </Box>
+
                                     <Box sx={{ minWidth: 0 }}>
-                                        <Typography sx={{ fontSize: 18, fontWeight: 700, wordBreak: 'break-word' }}>
+                                        <Typography sx={{ fontSize: 18, fontWeight: 700 }}>
                                             {s.name}
                                         </Typography>
-                                        <Typography sx={{ color: mutedText, fontSize: 13 }}>{s.language}</Typography>
+                                        <Typography sx={{ color: mutedText, fontSize: 13 }}>
+                                            {s.language}
+                                        </Typography>
                                     </Box>
                                 </Box>
 
-                                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-                                    <Button
-                                        href={twitchUrl(s)}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        size="small"
-                                        endIcon={<OpenInNewIcon fontSize="small" />}
+                                {s.bio && (
+                                    <Typography
                                         sx={{
-                                            backgroundColor: 'rgba(217,184,114,0.15)',
-                                            color: accentColor,
-                                            fontWeight: 600,
-                                            '&:hover': { backgroundColor: 'rgba(217,184,114,0.25)' },
+                                            color: '#c0c5d3',
+                                            fontSize: 13,
+                                            lineHeight: 1.6,
+                                            mb: 1,
                                         }}
                                     >
-                                        Twitch
-                                    </Button>
-                                    {s.youtube && (
-                                        <Button
-                                            href={s.youtube}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            size="small"
-                                            endIcon={<OpenInNewIcon fontSize="small" />}
-                                            sx={{ color: '#cfd3e0', border: `1px solid ${borderColor}` }}
+                                        {s.bio}
+                                    </Typography>
+                                )}
+
+                                
+                                {s.leagueAccounts && s.leagueAccounts.length > 0 && (
+                                    <Box sx={{ mt: 2, mb: 2 }}>
+                                        <Typography
+                                            sx={{
+                                                color: accentColor,
+                                                fontSize: 11,
+                                                fontWeight: 700,
+                                                letterSpacing: 1.5,
+                                                mb: 1,
+                                            }}
                                         >
-                                            YouTube
-                                        </Button>
-                                    )}
+                                            LEAGUE OF LEGENDS ACCOUNTS
+                                        </Typography>
+
+                                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                                            {s.leagueAccounts.slice(0, 2).map((account, index) => (
+                                                <Chip
+                                                    key={`${account.gameName}-${account.tagLine}-${index}`}
+                                                    label={`${account.gameName}#${account.tagLine} · ${account.region}`}
+                                                    size="small"
+                                                    variant="outlined"
+                                                    sx={{
+                                                        color: '#fff',
+                                                        borderColor: borderColor,
+                                                        fontSize: 11,
+                                                    }}
+                                                />
+                                            ))}
+                                        </Box>
+
+                                        <Collapse
+                                            in={!!expandedAccounts[s.twitch]}
+                                            timeout="auto"
+                                            unmountOnExit
+                                        >
+                                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
+                                                {s.leagueAccounts.slice(2).map((account, index) => (
+                                                    <Chip
+                                                        key={`${account.gameName}-${account.tagLine}-${index + 2}`}
+                                                        label={`${account.gameName}#${account.tagLine} · ${account.region}`}
+                                                        size="small"
+                                                        variant="outlined"
+                                                        sx={{
+                                                            color: '#fff',
+                                                            borderColor: borderColor,
+                                                            fontSize: 11,
+                                                        }}
+                                                    />
+                                                ))}
+                                            </Box>
+                                        </Collapse>
+
+                                        {s.leagueAccounts.length > 2 && (
+                                            <Button
+                                                size="small"
+                                                onClick={() =>
+                                                    setExpandedAccounts(prev => ({
+                                                        ...prev,
+                                                        [s.twitch]: !prev[s.twitch],
+                                                    }))
+                                                }
+                                                sx={{
+                                                    mt: 1,
+                                                    color: accentColor,
+                                                    textTransform: 'none',
+                                                    fontSize: 12,
+                                                }}
+                                            >
+                                                {expandedAccounts[s.twitch]
+                                                    ? 'Show less ▲'
+                                                    : `Show all ${s.leagueAccounts.length} accounts ▼`}
+                                            </Button>
+                                        )}
+                                    </Box>
+                                )}
+
+                                <Typography sx={{ color: accentColor, fontSize: 12, fontWeight: 700 }}>
+                                    {channel === s.twitch ? 'CURRENTLY SELECTED' : 'CLICK TO WATCH'}
+                                </Typography>
+                            </CardActionArea>
+
+                            {/* Social media links */}
+                            <Box sx={{ px: 2.5, pb: 2.5 }}>
+                                <Typography
+                                    sx={{
+                                        color: mutedText,
+                                        fontSize: 11,
+                                        fontWeight: 700,
+                                        letterSpacing: 1.5,
+                                        mb: 1,
+                                    }}
+                                >
+                                    SOCIAL MEDIA
+                                </Typography>
+
+                                <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                                    {[
+                                        { label: 'Twitch', href: twitchUrl(s) },
+                                        { label: 'YouTube', href: s.youtube },
+                                        { label: 'X', href: s.x },
+                                        { label: 'Instagram', href: s.instagram },
+                                        { label: 'TikTok', href: s.tiktok },
+                                        { label: 'Website', href: s.website },
+                                    ]
+                                        .filter((social): social is { label: string; href: string } => Boolean(social.href))
+                                        .map((social) => (
+                                            <Button
+                                                key={social.label}
+                                                href={social.href}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                size="small"
+                                                sx={{
+                                                    color: accentColor,
+                                                    backgroundColor: 'rgba(217,184,114,0.12)',
+                                                    fontSize: 11,
+                                                    fontWeight: 600,
+                                                    textTransform: 'none',
+                                                    '&:hover': {
+                                                        backgroundColor: 'rgba(217,184,114,0.25)',
+                                                    },
+                                                }}
+                                            >
+                                                {social.label}
+                                            </Button>
+                                        ))}
                                 </Box>
-                            </Card>
-                        ))}
+                            </Box>
+                        </Card>
+                    ))}
                     </Box>
                 ) : (
                     <Box sx={{ textAlign: 'center', py: 10, color: mutedText }}>
