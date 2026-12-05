@@ -1,7 +1,9 @@
-import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
+﻿import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRounded';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import SummonersRiftMatchCard from '../SummonersRiftMatchCard';
+import type { SummonersRiftMatch } from '../match';
 import { summarizePositions } from './profilePositions';
 import { getMatchCategory, type MatchCategory } from './profileMatchCategories';
 import { summarizeWinPatterns } from './profileWinPatterns';
@@ -9,6 +11,43 @@ import { parseChampionCatalog, recommendChampions, type ChampionRecommendation }
 import './Profile.css';
 
 type JsonRecord = Record<string, unknown>;
+
+type MatchItem = {
+  id: number;
+  name: string;
+  icon: string | null;
+};
+
+type SpellLoadout = {
+  iconUrls: [string | null, string | null];
+  tooltips: [string, string];
+  runeIcons?: {
+    keystoneIconUrl?: string | null;
+    keystoneTooltip?: string;
+    secondaryTreeIconUrl?: string | null;
+    secondaryTreeTooltip?: string;
+  };
+};
+
+type RuneAssetInfo = {
+  id: number;
+  name: string;
+  iconUrl: string;
+  fallbackUrl?: string;
+};
+
+type RuneAssetLookup = {
+  perks: Map<number, RuneAssetInfo>;
+  styles: Map<number, RuneAssetInfo>;
+  perksByName: Map<string, RuneAssetInfo>;
+  stylesByName: Map<string, RuneAssetInfo>;
+};
+
+type SpellAssetEntry = {
+  id: number;
+  name: string;
+  iconUrl: string;
+};
 
 type ProfileMatch = {
   id: string;
@@ -24,6 +63,11 @@ type ProfileMatch = {
   csPerMin: number | null;
   vision: number | null;
   runes: string[];
+  primaryStyleId: number | null;
+  keystoneId: number | null;
+  subStyleId: number | null;
+  spellIds: [number | null, number | null];
+  items: MatchItem[];
   won: boolean | null;
 };
 
@@ -68,6 +112,428 @@ const RANK_EMBLEMS: Record<string, string> = {
   PLATINUM: 'Platinum', EMERALD: 'Emerald', DIAMOND: 'Diamond',
   MASTER: 'Master', GRANDMASTER: 'Grandmaster', CHALLENGER: 'Challenger',
 };
+const DDRAGON_ASSET_VERSION = '16.23.1';
+const CDRAGON_PERK_BASE = 'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1';
+const TRINKET_ITEM_IDS = new Set([3340, 3363, 3364]);
+const BOOT_ITEM_IDS = new Set([3006, 3008, 3009, 3010, 3020, 3047, 3111, 3158]);
+const JUNGLE_PET_ITEM_IDS = new Set([1101, 1102, 1103, 1209]);
+const INITIAL_SPELL_ASSETS: Map<number, SpellAssetEntry> = new Map();
+
+const FALLBACK_STYLE_BY_ID: Record<number, { id: number; name: string; ddragonPath: string; cdragonPath: string }> = {
+  8000: {
+    id: 8000,
+    name: 'Precision',
+    ddragonPath: 'perk-images/Styles/7201_Precision.png',
+    cdragonPath: 'perk-images/styles/7201_precision.png',
+  },
+  8100: {
+    id: 8100,
+    name: 'Domination',
+    ddragonPath: 'perk-images/Styles/7200_Domination.png',
+    cdragonPath: 'perk-images/styles/7200_domination.png',
+  },
+  8200: {
+    id: 8200,
+    name: 'Sorcery',
+    ddragonPath: 'perk-images/Styles/7202_Sorcery.png',
+    cdragonPath: 'perk-images/styles/7202_sorcery.png',
+  },
+  8300: {
+    id: 8300,
+    name: 'Inspiration',
+    ddragonPath: 'perk-images/Styles/7203_Whimsy.png',
+    cdragonPath: 'perk-images/styles/7203_whimsy.png',
+  },
+  8400: {
+    id: 8400,
+    name: 'Resolve',
+    ddragonPath: 'perk-images/Styles/7204_Resolve.png',
+    cdragonPath: 'perk-images/styles/7204_resolve.png',
+  },
+};
+
+const FALLBACK_STYLE_BY_NAME: Record<string, { id: number; name: string; ddragonPath: string; cdragonPath: string }> = {
+  precision: FALLBACK_STYLE_BY_ID[8000],
+  domination: FALLBACK_STYLE_BY_ID[8100],
+  sorcery: FALLBACK_STYLE_BY_ID[8200],
+  inspiration: FALLBACK_STYLE_BY_ID[8300],
+  resolve: FALLBACK_STYLE_BY_ID[8400],
+};
+
+const FALLBACK_KEYSTONE_BY_NAME: Record<string, { id: number; name: string; ddragonPath: string; cdragonPath: string }> = {
+  'lethal tempo': {
+    id: 8008,
+    name: 'Lethal Tempo',
+    ddragonPath: 'perk-images/Styles/Precision/LethalTempo/LethalTempoTemp.png',
+    cdragonPath: 'perk-images/styles/precision/lethaltempo/lethaltempotemp.png',
+  },
+  'fleet footwork': {
+    id: 8021,
+    name: 'Fleet Footwork',
+    ddragonPath: 'perk-images/Styles/Precision/FleetFootwork/FleetFootwork.png',
+    cdragonPath: 'perk-images/styles/precision/fleetfootwork/fleetfootwork.png',
+  },
+  conqueror: {
+    id: 8010,
+    name: 'Conqueror',
+    ddragonPath: 'perk-images/Styles/Precision/Conqueror/Conqueror.png',
+    cdragonPath: 'perk-images/styles/precision/conqueror/conqueror.png',
+  },
+  'hail of blades': {
+    id: 9923,
+    name: 'Hail of Blades',
+    ddragonPath: 'perk-images/Styles/Domination/HailOfBlades/HailOfBlades.png',
+    cdragonPath: 'perk-images/styles/domination/hailofblades/hailofblades.png',
+  },
+  electrocute: {
+    id: 8112,
+    name: 'Electrocute',
+    ddragonPath: 'perk-images/Styles/Domination/Electrocute/Electrocute.png',
+    cdragonPath: 'perk-images/styles/domination/electrocute/electrocute.png',
+  },
+};
+
+const FALLBACK_SPELLS_BY_ID: Record<number, { name: string; file: string }> = {
+  3: { name: 'Exhaust', file: 'SummonerExhaust.png' },
+  4: { name: 'Flash', file: 'SummonerFlash.png' },
+  6: { name: 'Ghost', file: 'SummonerHaste.png' },
+  7: { name: 'Heal', file: 'SummonerHeal.png' },
+  11: { name: 'Smite', file: 'SummonerSmite.png' },
+  12: { name: 'Teleport', file: 'SummonerTeleport.png' },
+  14: { name: 'Ignite', file: 'SummonerDot.png' },
+  21: { name: 'Barrier', file: 'SummonerBarrier.png' },
+  32: { name: 'Mark', file: 'SummonerSnowball.png' },
+};
+
+function normalizeRuneLookupKey(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+function buildRuneIconUrls(rawPath: string, version: string): { iconUrl: string; fallbackUrl: string } {
+  const cleaned = rawPath.replace(/^\/+/, '').replace(/^img\//i, '');
+  return {
+    iconUrl: `${CDRAGON_PERK_BASE}/${cleaned.toLowerCase()}`,
+    fallbackUrl: `https://ddragon.leagueoflegends.com/cdn/${version}/img/${cleaned}`,
+  };
+}
+
+function isBootItem(item: MatchItem): boolean {
+  if (BOOT_ITEM_IDS.has(item.id)) return true;
+  const lower = item.name.toLowerCase();
+  return (
+    lower.includes('greaves') ||
+    lower.includes('boots') ||
+    lower.includes('shoes') ||
+    lower.includes('treads') ||
+    lower.includes('soles')
+  );
+}
+
+function isJungleCompanionItem(item: MatchItem): boolean {
+  if (JUNGLE_PET_ITEM_IDS.has(item.id)) return true;
+  const lower = item.name.toLowerCase();
+  return (
+    lower.includes('jungle quest') ||
+    lower.includes('hatchling') ||
+    lower.includes('pup') ||
+    lower.includes('seedling')
+  );
+}
+
+function normalizeCardPosition(role: string): SummonersRiftMatch['teamPosition'] {
+  const upper = role.trim().toUpperCase();
+  if (upper === 'TOP') return 'TOP';
+  if (upper === 'JUNGLE' || upper === 'JG') return 'JUNGLE';
+  if (upper === 'MID' || upper === 'MIDDLE') return 'MIDDLE';
+  if (upper === 'BOT' || upper === 'BOTTOM' || upper === 'ADC') return 'BOTTOM';
+  if (upper === 'SUP' || upper === 'SUPPORT' || upper === 'UTILITY') return 'UTILITY';
+  return '';
+}
+
+function parseKdaParts(kdaStr: string): { kills: number; deaths: number; assists: number } {
+  const parts = kdaStr.split('/').map((part) => Number(part.trim()));
+  return {
+    kills: Number.isFinite(parts[0]) ? parts[0] : 0,
+    deaths: Number.isFinite(parts[1]) ? parts[1] : 0,
+    assists: Number.isFinite(parts[2]) ? parts[2] : 0,
+  };
+}
+
+function parseDurationSeconds(durationStr: string): number {
+  const minSecMatch = durationStr.match(/(\d+)\s*m\s*(\d+)\s*s/i);
+  if (minSecMatch) {
+    return Number(minSecMatch[1]) * 60 + Number(minSecMatch[2]);
+  }
+  const colonMatch = durationStr.match(/^(\d+):(\d+)$/);
+  if (colonMatch) {
+    return Number(colonMatch[1]) * 60 + Number(colonMatch[2]);
+  }
+  const minutesOnly = durationStr.match(/(\d+)\s*m/i);
+  return minutesOnly ? Number(minutesOnly[1]) * 60 : 0;
+}
+
+function parseCsCount(csStr: string): number {
+  const numMatch = csStr.match(/(\d+)/);
+  return numMatch ? Number(numMatch[1]) : 0;
+}
+
+function formatChampionIconId(champion: string): string {
+  const cleaned = champion.replace(/[^A-Za-z0-9]/g, '');
+  if (!cleaned) return 'Aatrox';
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
+function resolveDdragonVersion(iconUrl: string | null | undefined): string {
+  if (!iconUrl) return DDRAGON_ASSET_VERSION;
+  const match = iconUrl.match(/\/cdn\/(\d+\.\d+\.\d+)\//);
+  return match ? match[1] : DDRAGON_ASSET_VERSION;
+}
+
+function parseRuneAssets(rawRunesReforged: unknown, version: string): RuneAssetLookup {
+  const perks = new Map<number, RuneAssetInfo>();
+  const styles = new Map<number, RuneAssetInfo>();
+  const perksByName = new Map<string, RuneAssetInfo>();
+  const stylesByName = new Map<string, RuneAssetInfo>();
+  if (!Array.isArray(rawRunesReforged)) {
+    return { perks, styles, perksByName, stylesByName };
+  }
+
+  for (const rawStyle of rawRunesReforged) {
+    const style = asRecord(rawStyle);
+    if (!style) continue;
+    const styleId = numericValue(style.id);
+    const styleName = typeof style.name === 'string' ? style.name : '';
+    const styleIconPath = typeof style.icon === 'string' ? style.icon.trim() : '';
+    if (styleId !== null && styleIconPath) {
+      const urls = buildRuneIconUrls(styleIconPath, version);
+      const info: RuneAssetInfo = {
+        id: styleId,
+        name: styleName,
+        iconUrl: urls.iconUrl,
+        fallbackUrl: urls.fallbackUrl,
+      };
+      styles.set(styleId, info);
+      if (styleName) {
+        stylesByName.set(normalizeRuneLookupKey(styleName), info);
+      }
+    }
+
+    const slots = Array.isArray(style.slots) ? style.slots : [];
+    for (const rawSlot of slots) {
+      const slot = asRecord(rawSlot);
+      const runesList = Array.isArray(slot?.runes) ? slot.runes : [];
+      for (const rawRune of runesList) {
+        const rune = asRecord(rawRune);
+        const runeId = numericValue(rune?.id);
+        const runeName = typeof rune?.name === 'string' ? rune.name : '';
+        const runeIconPath = typeof rune?.icon === 'string' ? rune.icon.trim() : '';
+        if (runeId !== null && runeIconPath) {
+          const urls = buildRuneIconUrls(runeIconPath, version);
+          const info: RuneAssetInfo = {
+            id: runeId,
+            name: runeName,
+            iconUrl: urls.iconUrl,
+            fallbackUrl: urls.fallbackUrl,
+          };
+          perks.set(runeId, info);
+          if (runeName) {
+            perksByName.set(normalizeRuneLookupKey(runeName), info);
+          }
+        }
+      }
+    }
+  }
+
+  return { perks, styles, perksByName, stylesByName };
+}
+
+function parseSpellAssets(rawSummonerData: unknown, version: string): Map<number, SpellAssetEntry> {
+  const map = new Map<number, SpellAssetEntry>();
+  const outer = asRecord(rawSummonerData);
+  const data = asRecord(outer?.data) ?? outer;
+  if (!data) return map;
+
+  for (const entry of Object.values(data)) {
+    const spell = asRecord(entry);
+    const keyNum = numericValue(spell?.key);
+    const name = typeof spell?.name === 'string' ? spell.name : '';
+    const image = asRecord(spell?.image);
+    const full = typeof image?.full === 'string' ? image.full : '';
+    if (keyNum !== null && full) {
+      map.set(keyNum, {
+        id: keyNum,
+        name,
+        iconUrl: `https://ddragon.leagueoflegends.com/cdn/${version}/img/spell/${full}`,
+      });
+    }
+  }
+
+  return map;
+}
+
+function resolveFallbackSpell(
+  spellId: number | null,
+  version: string,
+  spellAssets?: Map<number, SpellAssetEntry>,
+): { iconUrl: string | null; name: string } {
+  if (spellId === null) return { iconUrl: null, name: '' };
+  const fromCatalog = spellAssets?.get(spellId);
+  if (fromCatalog) return { iconUrl: fromCatalog.iconUrl, name: fromCatalog.name };
+  const builtIn = FALLBACK_SPELLS_BY_ID[spellId];
+  if (builtIn) {
+    return {
+      iconUrl: `https://ddragon.leagueoflegends.com/cdn/${version}/img/spell/${builtIn.file}`,
+      name: builtIn.name,
+    };
+  }
+  return { iconUrl: null, name: '' };
+}
+
+function toSummonersRiftMatch(
+  match: ProfileMatch,
+  loadout?: SpellLoadout,
+  runeAssets?: RuneAssetLookup,
+  spellAssets?: Map<number, SpellAssetEntry>,
+): SummonersRiftMatch {
+  const { kills, deaths, assists } = parseKdaParts(match.kda);
+  const gameDuration = parseDurationSeconds(match.duration);
+  const champAssetId = formatChampionIconId(match.champion);
+  const ddragonVersion = resolveDdragonVersion(match.championIcon);
+  const position = normalizeCardPosition(match.role);
+
+  const trinketItem =
+    match.items.find((item) => TRINKET_ITEM_IDS.has(item.id)) ??
+    (match.items.length > 6 ? match.items[6] : undefined);
+
+  const slotCandidateItem =
+    position === 'JUNGLE'
+      ? match.items.find((item) => item !== trinketItem && isJungleCompanionItem(item))
+      : match.items.find((item) => item !== trinketItem && isBootItem(item));
+
+  const mainItems = match.items
+    .filter((item) => item !== trinketItem && item !== slotCandidateItem)
+    .slice(0, 6);
+
+  const itemIds = [
+    ...mainItems.map((item) => item.id),
+    ...(trinketItem ? [trinketItem.id] : []),
+  ];
+
+  const itemIconUrls: (string | null)[] = [
+    ...Array.from({ length: 6 }, (_, idx) => mainItems[idx]?.icon ?? null),
+    trinketItem?.icon ?? null,
+  ];
+
+  const itemTooltips: string[] = [
+    ...Array.from({ length: 6 }, (_, idx) => mainItems[idx]?.name ?? ''),
+    trinketItem?.name ?? '',
+  ];
+
+  const primaryStyleNameFromMatch = match.runes[0] && match.runes[0] !== '—' ? match.runes[0] : '';
+  const keystoneNameFromMatch = match.runes[1] && match.runes[1] !== '—' ? match.runes[1] : '';
+  const subStyleNameFromMatch = match.runes[2] && match.runes[2] !== '—' ? match.runes[2] : '';
+
+  const keystoneAsset =
+    (match.keystoneId !== null ? runeAssets?.perks.get(match.keystoneId) : undefined) ??
+    (keystoneNameFromMatch
+      ? runeAssets?.perksByName.get(normalizeRuneLookupKey(keystoneNameFromMatch))
+      : undefined);
+
+  const fallbackKeystone = keystoneNameFromMatch
+    ? FALLBACK_KEYSTONE_BY_NAME[normalizeRuneLookupKey(keystoneNameFromMatch)]
+    : undefined;
+
+  const subStyleAsset =
+    (match.subStyleId !== null ? runeAssets?.styles.get(match.subStyleId) : undefined) ??
+    (subStyleNameFromMatch
+      ? runeAssets?.stylesByName.get(normalizeRuneLookupKey(subStyleNameFromMatch))
+      : undefined);
+
+  const fallbackStyle =
+    (match.subStyleId !== null ? FALLBACK_STYLE_BY_ID[match.subStyleId] : undefined) ??
+    (subStyleNameFromMatch
+      ? FALLBACK_STYLE_BY_NAME[normalizeRuneLookupKey(subStyleNameFromMatch)]
+      : undefined) ??
+    (primaryStyleNameFromMatch
+      ? FALLBACK_STYLE_BY_NAME[normalizeRuneLookupKey(primaryStyleNameFromMatch)]
+      : undefined);
+
+  const rawKeystoneUrl =
+    keystoneAsset?.iconUrl ??
+    loadout?.runeIcons?.keystoneIconUrl ??
+    (fallbackKeystone
+      ? `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/${fallbackKeystone.cdragonPath}`
+      : null);
+  const keystoneIconUrl = rawKeystoneUrl && rawKeystoneUrl.trim() ? rawKeystoneUrl : null;
+  const keystoneTooltip =
+    keystoneAsset?.name ||
+    keystoneNameFromMatch ||
+    loadout?.runeIcons?.keystoneTooltip ||
+    fallbackKeystone?.name ||
+    '';
+
+  const rawSubTreeUrl =
+    subStyleAsset?.iconUrl ??
+    loadout?.runeIcons?.secondaryTreeIconUrl ??
+    (fallbackStyle
+      ? `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/${fallbackStyle.cdragonPath}`
+      : null);
+  const secondaryTreeIconUrl = rawSubTreeUrl && rawSubTreeUrl.trim() ? rawSubTreeUrl : null;
+  const secondaryTreeTooltip =
+    subStyleAsset?.name ||
+    subStyleNameFromMatch ||
+    loadout?.runeIcons?.secondaryTreeTooltip ||
+    fallbackStyle?.name ||
+    '';
+
+  const fallbackSpell1 = resolveFallbackSpell(match.spellIds[0], ddragonVersion, spellAssets);
+  const fallbackSpell2 = resolveFallbackSpell(match.spellIds[1], ddragonVersion, spellAssets);
+  const defaultSpells: [string | null, string | null] =
+    position === 'JUNGLE'
+      ? [
+          `https://ddragon.leagueoflegends.com/cdn/${ddragonVersion}/img/spell/SummonerFlash.png`,
+          `https://ddragon.leagueoflegends.com/cdn/${ddragonVersion}/img/spell/SummonerSmite.png`,
+        ]
+      : [null, null];
+
+  const spell1Url = loadout?.iconUrls[0] ?? fallbackSpell1.iconUrl ?? defaultSpells[0];
+  const spell2Url = loadout?.iconUrls[1] ?? fallbackSpell2.iconUrl ?? defaultSpells[1];
+  const spell1Name = loadout?.tooltips[0] || fallbackSpell1.name || (position === 'JUNGLE' ? 'Flash' : '');
+  const spell2Name = loadout?.tooltips[1] || fallbackSpell2.name || (position === 'JUNGLE' ? 'Smite' : '');
+
+  return {
+    kind: 'summonersRift',
+    matchId: match.id || `${match.champion}-${gameDuration}`,
+    championName: match.champion,
+    championIconUrl:
+      match.championIcon ||
+      `https://ddragon.leagueoflegends.com/cdn/${ddragonVersion}/img/champion/${champAssetId}.png`,
+    win: Boolean(match.won),
+    kills,
+    deaths,
+    assists,
+    gameDuration,
+    queueId: match.queueId ?? 420,
+    items: itemIds,
+    itemIconUrls,
+    teamPosition: position,
+    visionScore: match.vision ?? 0,
+    gameEndTimestamp: Date.now(),
+    summonerSpellIconUrls: [spell1Url, spell2Url],
+    questItemIconUrl: slotCandidateItem?.icon ?? null,
+    cs: parseCsCount(match.cs),
+    keystoneIconUrl,
+    secondaryTreeIconUrl,
+    champLevel: 1,
+    players: [],
+    teamKills: 0,
+    itemTooltips,
+    questItemTooltip: slotCandidateItem?.name ?? '',
+    summonerSpellTooltips: [spell1Name, spell2Name],
+    keystoneTooltip,
+    secondaryTreeTooltip,
+  };
+}
 
 function asRecord(value: unknown): JsonRecord | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -144,6 +610,45 @@ function parseMatch(value: unknown): ProfileMatch | null {
     'gameDuration',
     'duration',
   ]);
+  const rawItems = Array.isArray(match.items) ? match.items : [];
+  const items: MatchItem[] = rawItems.flatMap((raw) => {
+    const itemRec = asRecord(raw);
+    if (!itemRec) return [];
+    const id = numericValue(itemRec.id);
+    if (id === null || id <= 0) return [];
+    const name = typeof itemRec.name === 'string' && itemRec.name.trim() ? itemRec.name : `Item ${id}`;
+    const icon =
+      typeof itemRec.icon === 'string' && itemRec.icon.trim()
+        ? itemRec.icon
+        : `https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/${id}.png`;
+    return [{ id, name, icon }];
+  });
+
+  const rawSpells = Array.isArray(match.summoner_spells) ? match.summoner_spells : [];
+  const spell1Id =
+    metric(match, ['summoner1_id', 'spell1_id', 'spell1Id']) ??
+    numericValue(rawSpells[0]);
+  const spell2Id =
+    metric(match, ['summoner2_id', 'spell2_id', 'spell2Id']) ??
+    numericValue(rawSpells[1]);
+
+  const rawRunes = Array.isArray(match.runes) ? match.runes : [];
+  const parsedRunes = rawRunes.map((raw: unknown) => {
+    if (typeof raw === 'string') return { name: raw, id: null as number | null };
+    const rune = asRecord(raw);
+    const id = numericValue(rune?.id);
+    const name = typeof rune?.name === 'string' ? rune.name : id !== null ? `ID ${id}` : '—';
+    return { name, id };
+  });
+
+  const keystoneId =
+    metric(match, ['keystone_id', 'keystoneId', 'primary_perk_id', 'perk0']) ??
+    parsedRunes[1]?.id ??
+    null;
+  const subStyleId =
+    metric(match, ['sub_style', 'subStyle', 'sub_style_id', 'secondary_style_id']) ??
+    parsedRunes[2]?.id ??
+    null;
 
   return {
     id: typeof match.match_id === 'string' ? match.match_id : '',
@@ -175,10 +680,12 @@ function parseMatch(value: unknown): ProfileMatch | null {
         : `${metric(match, ['cs_total', 'total_minions_killed', 'totalMinionsKilled', 'cs'])} CS`,
     csPerMin: metric(match, ['cs_per_min']),
     vision: metric(match, ['vision_score']),
-    runes: Array.isArray(match.runes) ? match.runes.map((raw: unknown) => {
-      const rune = asRecord(raw);
-      return typeof rune?.name === 'string' ? rune.name : typeof rune?.id === 'number' ? `ID ${rune.id}` : '—';
-    }) : ['—', '—', '—'],
+    runes: parsedRunes.length ? parsedRunes.map((entry) => entry.name) : ['—', '—', '—'],
+    primaryStyleId: metric(match, ['primary_style', 'primaryStyle']),
+    keystoneId,
+    subStyleId,
+    spellIds: [spell1Id, spell2Id],
+    items,
     won,
   };
 }
@@ -389,6 +896,14 @@ function Profile() {
   const [rank, setRank] = useState<LoadState<RankData>>({ status: 'idle' });
   const [teammates, setTeammates] = useState<LoadState<Teammate[]>>({ status: 'idle' });
   const [timelines, setTimelines] = useState<Record<string, LoadState<TimelineEvent[]>>>({});
+  const [matchLoadouts, setMatchLoadouts] = useState<Record<string, SpellLoadout>>({});
+  const [runeAssets, setRuneAssets] = useState<RuneAssetLookup>({
+    perks: new Map(),
+    styles: new Map(),
+    perksByName: new Map(),
+    stylesByName: new Map(),
+  });
+  const [spellAssets, setSpellAssets] = useState(INITIAL_SPELL_ASSETS);
   const [recommendations, setRecommendations] = useState<LoadState<ChampionRecommendation[]>>({ status: 'idle' });
   const [selectedMatchCategory, setSelectedMatchCategory] = useState<MatchCategory>('all');
 
@@ -401,8 +916,7 @@ function Profile() {
         setLoading(false);
         setError('');
         return;
-      }
-      if (!gameName || !gameTag) {
+      } if (!gameName || !gameTag) {
         setProfile(null);
         setLoading(false);
         setError('Enter a Riot ID in the format Player#NA1.');
@@ -441,12 +955,28 @@ function Profile() {
           throw new Error('Data Dragon returned an invalid version list.');
         }
         const version = versions[0];
-        const response = await fetchJson(
-          `https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/champion.json`,
-          controller.signal,
-        );
-        const catalog = parseChampionCatalog(response, version);
+        const [championCatalogResponse, runesReforgedResponse, summonerCatalogResponse] = await Promise.all([
+          fetchJson(
+            `https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/champion.json`,
+            controller.signal,
+          ),
+          fetchJson(
+            `https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/runesReforged.json`,
+            controller.signal,
+          ).catch(() => null),
+          fetchJson(
+            `https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/summoner.json`,
+            controller.signal,
+          ).catch(() => null),
+        ]);
+        const catalog = parseChampionCatalog(championCatalogResponse, version);
         if (!controller.signal.aborted) {
+          if (runesReforgedResponse) {
+            setRuneAssets(parseRuneAssets(runesReforgedResponse, version));
+          }
+          if (summonerCatalogResponse) {
+            setSpellAssets(parseSpellAssets(summonerCatalogResponse, version));
+          }
           setRecommendations({ status: 'ready', data: recommendChampions(profile.matches, catalog) });
         }
       } catch (reason: unknown) {
@@ -457,6 +987,94 @@ function Profile() {
       }
     }
     void loadRecommendations();
+    return () => controller.abort();
+  }, [profile]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadMatchSpellsAndRunes() {
+      setMatchLoadouts({});
+      if (!profile?.matches.length) return;
+
+      const uniquePairs = new Map<string, { champion: string; role: string }>();
+      for (const match of profile.matches) {
+        if (!match.champion || match.champion === 'Unknown champion') continue;
+        const normalizedPos = normalizeCardPosition(match.role);
+        const roleParam = normalizedPos || 'BOTTOM';
+        const key = `${match.champion.toLowerCase()}::${roleParam}`;
+        if (!uniquePairs.has(key)) {
+          uniquePairs.set(key, { champion: match.champion, role: roleParam });
+        }
+      }
+
+      const lookupByPair = new Map<string, SpellLoadout>();
+      await Promise.all(
+        [...uniquePairs.entries()].map(async ([key, pair]) => {
+          try {
+            const url = `${apiBaseUrl}/api/recommendations/complete/${encodeURIComponent(pair.champion)}?role=${encodeURIComponent(pair.role)}`;
+            const raw = asRecord(await fetchJson(url, controller.signal));
+            const spellSets = Array.isArray(raw?.summoner_spells) ? raw.summoner_spells : [];
+            const topSpellSet = asRecord(spellSets[0]);
+            const spellList = Array.isArray(topSpellSet?.spells) ? topSpellSet.spells : [];
+            const s1 = asRecord(spellList[0]);
+            const s2 = asRecord(spellList[1]);
+
+            const runeSets = Array.isArray(raw?.recommended_runes) ? raw.recommended_runes : [];
+            const runeEntries = runeSets.flatMap((entry) => {
+              const rec = asRecord(entry);
+              const details = asRecord(rec?.details);
+              const keystone = asRecord(details?.keystone);
+              const subTree = asRecord(details?.sub_tree);
+              return [{
+                keystoneId: numericValue(rec?.keystone_id),
+                subStyleId: numericValue(rec?.sub_style),
+                keystoneIcon: typeof keystone?.icon === 'string' && keystone.icon.trim() ? keystone.icon : null,
+                keystoneName: typeof keystone?.name === 'string' ? keystone.name : '',
+                subTreeIcon: typeof subTree?.icon === 'string' && subTree.icon.trim() ? subTree.icon : null,
+                subTreeName: typeof subTree?.name === 'string' ? subTree.name : '',
+              }];
+            });
+
+            lookupByPair.set(key, {
+              iconUrls: [
+                typeof s1?.icon === 'string' && s1.icon.trim() ? s1.icon : null,
+                typeof s2?.icon === 'string' && s2.icon.trim() ? s2.icon : null,
+              ],
+              tooltips: [
+                typeof s1?.name === 'string' ? s1.name : '',
+                typeof s2?.name === 'string' ? s2.name : '',
+              ],
+              runeIcons: {
+                keystoneIconUrl: runeEntries[0]?.keystoneIcon ?? null,
+                keystoneTooltip: runeEntries[0]?.keystoneName ?? '',
+                secondaryTreeIconUrl: runeEntries[0]?.subTreeIcon ?? null,
+                secondaryTreeTooltip: runeEntries[0]?.subTreeName ?? '',
+              },
+            });
+          } catch {
+            // Leave spells/runes fallback when recommendations endpoint is unavailable
+          }
+        }),
+      );
+
+      if (controller.signal.aborted) return;
+
+      const nextLoadouts: Record<string, SpellLoadout> = {};
+      for (const match of profile.matches) {
+        if (!match.id) continue;
+        const normalizedPos = normalizeCardPosition(match.role) || 'BOTTOM';
+        const key = `${match.champion.toLowerCase()}::${normalizedPos}`;
+        const base = lookupByPair.get(key);
+        nextLoadouts[match.id] = {
+          iconUrls: base?.iconUrls ?? [null, null],
+          tooltips: base?.tooltips ?? ['', ''],
+          runeIcons: base?.runeIcons,
+        };
+      }
+      setMatchLoadouts(nextLoadouts);
+    }
+
+    void loadMatchSpellsAndRunes();
     return () => controller.abort();
   }, [profile]);
 
@@ -858,23 +1476,9 @@ function Profile() {
               <div className='profile-match-list'>
                 {visibleMatches.map((match, index) => (
                   <article className='profile-match-entry' key={match.id || `${match.champion}-${index}`}>
-                    <div className={`profile-match-row ${match.won === null ? '' : match.won ? 'match-win' : 'match-loss'}`}>
-                    <div
-                      className='profile-champion-icon'
-                    >
-                      {match.champion.charAt(0).toUpperCase()}
-                    </div>
-                    <div className='match-queue-info'>
-                      <strong>{match.result}</strong>
-                      <span>
-                        {match.role} <i /> {match.duration}
-                      </span>
-                    </div>
-                    <div className='match-kda-info'>
-                      <strong>{match.kda}</strong>
-                      <span>{match.cs}</span>
-                    </div>
-                    </div>
+                    <SummonersRiftMatchCard
+                      match={toSummonersRiftMatch(match, matchLoadouts[match.id], runeAssets, spellAssets)}
+                    />
                     <div className='profile-match-details'>
                       <p>CS/min: {match.csPerMin ?? '—'} · Vision: {match.vision ?? '—'} · Runes: {match.runes.join(' / ')}</p>
                       <details>
