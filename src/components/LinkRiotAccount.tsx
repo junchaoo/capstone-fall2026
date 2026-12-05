@@ -36,7 +36,7 @@ export default function LinkRiotAccount({ onLinked }: Props) {
     };
 
     return (
-        <section className='profile-panel' style={{ marginBottom: 24 }}>
+        <section className='profile-panel' style={{ padding: 28, marginTop: 20, marginBottom: 24 }}>
             <Typography sx={{ color: accentColor, letterSpacing: 2, fontSize: 12, fontWeight: 700, mb: 1 }}>
                 ONE LAST STEP
             </Typography>
