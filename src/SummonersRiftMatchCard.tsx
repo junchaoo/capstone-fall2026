@@ -50,7 +50,7 @@ export default function SummonersRiftMatchCard({ match }: SummonersRiftMatchCard
   
  
   return (
-    <div className={`match-card ${match.win ? 'match-card--win' : 'match-card--loss'}`}>
+    <div className={`match-card match-card--rift ${match.win ? 'match-card--win' : 'match-card--loss'}`}>
   
       {/* champion and role and match date*/}
       <div className="match-card__champion-col">
@@ -79,6 +79,7 @@ export default function SummonersRiftMatchCard({ match }: SummonersRiftMatchCard
             </div>
           </div>
         </div>
+        <span className="match-card__champion-name">{match.championName}</span>
         <span className="match-card__date">{timeAgo(match.gameEndTimestamp)}</span>
       </div>
     

@@ -706,6 +706,24 @@
 .top-champion-list {
   border-top: 1px solid var(--profile-border);
 }
+.profile-match-list {
+  display: grid;
+  gap: 8px;
+  padding: 10px 14px;
+}
+.profile-match-entry {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--profile-border);
+  border-radius: 12px;
+  background: #151c29;
+}
+.profile-match-entry .match-card {
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-radius: 0;
+}
 .profile-match-categories {
   display: flex;
   gap: 7px;
@@ -737,12 +755,13 @@
   font-size: 9px;
 }
 .profile-match-details {
-  padding: 4px 14px 10px 57px;
+  padding: 3px 14px 5px;
+  border-top: 1px solid rgba(223, 231, 243, 0.07);
   color: #aab6c8;
   font-size: 11px;
 }
 .profile-match-details p { margin: 4px 0; }
-.profile-match-details summary { cursor: pointer; }
+.profile-match-details summary { color: #c8aa6e; cursor: pointer; }
 .profile-match-details ol { max-height: 180px; overflow-y: auto; padding-left: 20px; }
 .profile-teammates { padding: 16px; }
 .profile-teammates p { color: #aab6c8; font-size: 11px; }

@@ -1,348 +1,307 @@
-.match-history 
-{
+.match-history {
   max-width: 710px;
   margin: 0 auto;
-  overflow-y: hidden;
-  overflow-x: hidden;
+  color: #f5f7fb;
 }
 
-.match-history__header 
-{
-  margin-top: 20px; 
+.match-history__header {
   display: flex;
   align-items: center;
   gap: 1rem;
-  margin-bottom: 1.5rem;
+  margin: 20px 0 1.5rem;
 }
 
-.match-history__icon 
-{
+.match-history__icon {
   width: 56px;
   height: 56px;
   border-radius: 50%;
 }
 
-.match-history__tag 
-{
-  color: #2c2a2a;
-  font-weight: 400;
+.match-history__tag {
   margin-left: 4px;
+  color: #9aa7ba;
   font-size: 1rem;
+  font-weight: 400;
 }
 
-.match-history__list 
-{
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.match-history__list,
+.profile-match-list {
+  container-type: inline-size;
 }
 
-.match-history__status 
-{
-  text-align: center;
-  padding: 2rem;
-  color: #888;
-}
-
-.match-history__status--error 
-{
-  color: #d9534f;
-}
-
-.match-card 
-{
-  display: flex;
-  align-items: center;
-  max-height: 100px;
-  padding: 0.75rem 1rem;
-  border-left: 5px solid transparent;
-  border-radius: 4px;
-  background: #f5f6f8;
-}
-
-.match-card--win 
-{
-  border-left-color: #f8ad23;
-  background: #fceac3;
-}
-
-.match-card--loss 
-{
-  border-left-color: #f73939;
-  background: #fdd2d2;
-}
-
-.match-card__champion 
-{
-  width: 50px;
-  height: 50px;
-  border-radius: 5%;
-  margin-top: 20px;
-}
-
-.match-card__role 
-{
-  position: absolute;
-  right: -10px;
-  bottom: 0px;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: #1b2430;
-  padding: 2px;
-}
-
-.match-card__level
-{
-  position: absolute;
-  left: -7px;
-  bottom: 0px;
-  min-width: 20px;
-  height: 20px;
-  box-sizing: border-box;
-  border-radius: 9px;
-  background: #1b2430;
-  color: #e9e7e7;
-  font-size: 0.7rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.match-card__queue
-{
-  position: relative;
-  top: 12px;
-  font-size: 0.85rem;
-  font-weight: bold;
-  line-height: 0;
-  text-align: center;
-  white-space: nowrap;
-  color: #3d3737;
-}
-
-.match-card__info 
-{
-  display: flex;
-  flex-direction: column;
-  width: 65px;
-  font-size: 1rem;
-  margin-left: 80px;
-}
-
-.match-card__result 
-{
-  font-weight: 600;
-}
-
-.match-card__duration 
-{
-  color: #3d3737;
-  width: 100px;
-}
-
-.match-card__stats
-{
-  display: flex;
-  flex-direction: column;
-  width: 100px;
-  flex-shrink: 0;
-  text-align: center;
-  white-space: nowrap;
-  margin-right: 10px;
-}
-
-.match-card__kda-text 
-{
-  font-weight: bold;
-}
-
-.match-card__kp
-{
-  font-size: 0.8rem;
-  color: #3d3737;
-}
-
-.match-card__portrait
-{
-  position: relative;
-  flex-shrink: 0;
-}
-
-.match-card__champion-col
-{
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  width: 90px;
-  flex-shrink: 0;
-}
-
-.match-card__date
-{
-  font-size: 0.9rem;
-  text-align: center;
-  color: #3d3737;
-}
-
-.match-card__champion-row
-{
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  margin-left: 70px;
-}
-
-.match-card__loadout
-{
-  display: flex;
-  gap: 4px;
-}
-
-.match-card__spells
-{
-  display: flex;
-  flex-direction: column;
-  margin-top: 18px;
-  gap: 2px;
-}
-
-.match-card__slot--spell
-{
-  width: 25px;
-  height: 25px;
-}
-
-.match-card__runes
-{
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  width: 21px;
-  flex-shrink: 0;
-  margin-top: 20px;
-}
-
-.match-card__slot--rune
-{
-  border-radius: 50%;
-  background: #1b2430;
-  box-sizing: border-box;
-}
-
-.match-card__slot--keystone
-{
-  width: 22px;
-  height: 22px;
-
-}
-
-.match-card__slot--secondary
-{
-  width: 22px;
-  height: 22px;
-  padding: 2px;
-}
-
-.match-card__cs
-{
-  font-size: 0.8rem;
-  color: #3d3737;
-}
-
-.match-card__build
-{
+.match-history__list {
   display: grid;
-  grid-template-columns: repeat(5, auto);
-  grid-auto-rows: auto;
-  gap: 4px;
-  align-items: center;
-  justify-items: center;
+  gap: 10px;
 }
 
-.match-card__slot
-{
+.match-history__status {
+  padding: 2rem;
+  color: #9aa7ba;
+  text-align: center;
+}
+
+.match-history__status--error {
+  color: #e5a6a0;
+}
+
+.match-card {
+  --match-accent: #8cbe91;
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(70px, .7fr) minmax(85px, .8fr) auto;
+  grid-template-areas: 'champion result stats build' 'players players players players';
+  align-items: center;
+  gap: 8px 14px;
+  padding: 7px 14px;
+  border: 1px solid rgba(223, 231, 243, 0.1);
+  border-left: 3px solid var(--match-accent);
+  border-radius: 12px;
+  background: linear-gradient(110deg, rgba(140, 190, 145, 0.16), rgba(140, 190, 145, 0.03) 85%), #151c29;
+  color: #e8edf5;
+  text-align: left;
+}
+
+.match-card--loss {
+  --match-accent: #c47f78;
+  background: linear-gradient(110deg, rgba(196, 127, 120, 0.17), rgba(196, 127, 120, 0.03) 85%), #151c29;
+}
+
+.match-card__champion-col {
+  grid-area: champion;
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.match-card__queue {
+  color: #c8aa6e;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.match-card__champion-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.match-card__portrait {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.match-card__champion {
+  display: block;
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgba(200, 170, 110, 0.55);
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.match-card__level {
+  position: absolute;
+  bottom: -5px;
+  left: -5px;
+  display: grid;
+  min-width: 19px;
+  height: 19px;
+  place-items: center;
+  border: 1px solid #394252;
+  border-radius: 6px;
+  background: #111722;
+  color: #e7d7a3;
+  font-size: 10px;
+}
+
+.match-card__role {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 20px;
+  height: 20px;
+  padding: 2px;
+  border-radius: 50%;
+  background: #111722;
+  box-sizing: border-box;
+}
+
+.match-card__champion-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: #f5f7fb;
+  font-size: 11px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.match-card__date,
+.match-card__duration,
+.match-card__cs,
+.match-card__kp,
+.match-card__kda-ratio {
+  color: #aab6c8;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.match-card__loadout,
+.match-card__spells,
+.match-card__runes {
+  display: flex;
+  gap: 3px;
+}
+
+.match-card__spells,
+.match-card__runes {
+  flex-direction: column;
+  align-items: center;
+}
+
+.match-card__slot {
   display: block;
   box-sizing: border-box;
-  border: 0.5px #1b2430;
-  border-style: solid;
-  border-radius: 3px;
+  border: 1px solid rgba(223, 231, 243, 0.12);
+  border-radius: 5px;
+  object-fit: cover;
 }
 
-.match-card__slot--empty
-{
-  background: rgba(0, 0, 0, 0.3);
+.match-card__slot--empty {
+  background: rgba(5, 9, 17, 0.55);
 }
 
-.match-card__slot--item
-{
+.match-card__slot--spell {
+  width: 23px;
+  height: 23px;
+}
+
+.match-card__slot--rune {
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: #0b0f19;
+}
+
+.match-card__slot--secondary {
+  padding: 2px;
+}
+
+.match-card__info,
+.match-card__stats {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.match-card__info {
+  grid-area: result;
+}
+
+.match-card__result {
+  color: var(--match-accent);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.match-card__stats {
+  grid-area: stats;
+}
+
+.match-card__kda-text {
+  color: #f5f7fb;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.match-card__build {
+  grid-area: build;
+  display: grid;
+  grid-template-columns: repeat(3, 30px) 25px 26px;
+  align-items: center;
+  justify-items: center;
+  gap: 4px;
+}
+
+.match-card__slot--item {
   width: 30px;
   height: 30px;
 }
 
-.match-card__slot--trinket
-{
-  width: 23px;
-  height: 23px;
+.match-card__slot--trinket {
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
 }
 
-.match-card__vision
-{
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  line-height: 1;
+.match-card__vision {
+  color: #aab6c8;
+  font-size: 10px;
+  text-align: center;
 }
 
-.match-card__vision-value
-{
-  font-size: 0.9rem;
-  margin-right: 15px
-}
-
-.match-card__players
-{
+.match-card__players {
+  grid-area: players;
   display: grid;
-  grid-auto-flow: column;     
-  grid-template-rows: repeat(5, 18px);
-  grid-template-columns: repeat(2, 90px);
-  gap: 0.5px 5px;
-  margin-left: 5px;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(5, auto);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
 }
 
-.match-card__player
-{
+.match-card__players:empty {
+  display: none;
+}
+
+.match-card__player {
   display: flex;
+  min-width: 0;
   align-items: center;
-  gap: 4px;
-  font-size: 0.75rem;
-  color: #3d3737;
-  overflow-x: hidden;
+  gap: 5px;
+  color: #aab6c8;
+  font-size: 10px;
 }
 
-.match-card__player--me
-{
-  font-weight: bold;
-  color: #1b2430;
+.match-card__player--me {
+  color: #e7d7a3;
+  font-weight: 700;
 }
 
-.match-card__player-icon
-{
-  width: 16px;
-  height: 16px;
-  border-radius: 3px;
+.match-card__player-icon {
+  width: 18px;
+  height: 18px;
   flex-shrink: 0;
+  border-radius: 4px;
 }
 
-.match-card__player-name
-{
+.match-card__player-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@container (max-width: 520px) {
+  .match-card {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: 'champion result' 'stats build' 'players players';
+    gap: 14px 10px;
+  }
+
+  .match-card__build {
+    justify-self: end;
+  }
+}
+
+@container (max-width: 300px) {
+  .match-card {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'champion' 'result' 'stats' 'build' 'players';
+  }
+
+  .match-card__build {
+    justify-self: start;
+  }
 }

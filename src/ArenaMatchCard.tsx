@@ -20,7 +20,7 @@ export default function ArenaMatchCard({ match }: { match: ArenaMatch })
   const kda = match.deaths === 0 ? 'Perfect' : ((match.kills + match.assists) / match.deaths).toFixed(2);
 
   return (
-    <div className={`match-card ${match.win ? 'match-card--win' : 'match-card--loss'}`}>
+    <div className={`match-card match-card--arena ${match.win ? 'match-card--win' : 'match-card--loss'}`}>
 
       {/* mode, champion, match date */}
       <div className="match-card__champion-col">
@@ -33,6 +33,7 @@ export default function ArenaMatchCard({ match }: { match: ArenaMatch })
           </div>
         </div>
 
+        <span className="match-card__champion-name">{match.championName}</span>
         <span className="match-card__date">{timeAgo(match.gameEndTimestamp)}</span>
       </div>
 
