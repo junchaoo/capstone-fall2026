@@ -9,7 +9,9 @@ import { getMatchCategory, type MatchCategory } from './profileMatchCategories';
 import { summarizeWinPatterns } from './profileWinPatterns';
 import { parseChampionCatalog, recommendChampions, type ChampionRecommendation } from './profileChampionRecommendations';
 import './Profile.css';
-
+import { useAuth } from '../auth';
+import { useLinkedAccount } from '../api/me';
+import LinkRiotAccount from '../components/LinkRiotAccount';
 type JsonRecord = Record<string, unknown>;
 
 type MatchItem = {
@@ -882,8 +884,11 @@ async function loadProfile(
 
 function Profile() {
   const [searchParams] = useSearchParams();
-  const requestedGameId = searchParams.get('gameId')?.trim();
-  const isOwnProfile = !requestedGameId;
+  const { loggedIn } = useAuth();
+  const { account, loading: accountLoading, setAccount } = useLinkedAccount();
+  const urlGameId = searchParams.get('gameId')?.trim();
+  const isOwnProfile = !urlGameId;
+  const requestedGameId = urlGameId || (account ? `${account.gameName}#${account.tagLine}` : undefined);
   const [requestedName, requestedTag] = (requestedGameId ?? '').split('#', 2);
   const gameName = requestedName || '';
   const gameTag = requestedTag || '';
@@ -1267,7 +1272,11 @@ function Profile() {
           </button>
         </div>
 
-        {(loading || error || isOwnProfile) && (
+        {isOwnProfile && loggedIn && !account && !accountLoading && (
+          <LinkRiotAccount onLinked={setAccount} />
+        )}
+
+        {(loading || error || (isOwnProfile && !profile)) && (
           <p className={`profile-data-message ${error ? 'has-error' : ''}`} role={error ? 'alert' : 'status'}>
             {error ||
               (loading
