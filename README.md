@@ -1,10 +1,69 @@
 # React + TypeScript + Vite
 
+What you need:
+Node.js recent LTS version
+Python 3.13 or newer
+Riot API Key from https://developer.riotgames.com
+
+First Time setup after cloning repo:
+
+1.Install the websites packages from repo root: 
+
+  npm install
+
+2.Create python environment. Create it inside backend since its shared by both backends:
+
+  cd backend
+  py -m venv venv
+  venv\Scripts\activate
+  pip install -r requirements.txt httpx riotwatcher
+  cd ..
+
+3.Add your Riot API key in two places, .env in the repo root and backend/.env
+
+  It should look something like this -> RIOT_API_KEY=RGAPI-your-key-here
+
+4.Load the pro players data, from the backend folder with venv active:
+
+  cd backend
+  python seed.py
+  python link_images.py
+  cd ..
+
+5.Fetch the leaderboard 
+
+  cd backend
+  python refresh_leaderboard.py --region NA
+  cd ..
+
+
+Running the site (You need three terminals):
+
+Terminal 1:
+
+  backend\venv\Scripts\activate
+  uvicorn main:app --host 127.0.0.1 --port 8000
+
+Terminal 2: 
+
+  cd backend
+  venv\Scripts\activate
+  uvicorn main:app --reload --port 8001
+
+Terminal 3:
+
+  npm run dev
+
+First time using the site:
+Click Sign In, then Sign up to create an account. Accounts are stored in backend/app.db on your own computer
+After logging in you land on your profile page, which asks you to link your Riot account. Enter a North America Riot ID like Name#NA1.
+From then on, logging in opens your profile directly.
+
 ## Champion top players
 
 The root `main.py` API collects NA solo-queue Challenger, Grandmaster, and Master players, not the separate
 authentication API in `backend/main.py`. Configure `RIOT_API_KEY` in a root
-`.env` file and install the backend dependencies in a Python environment:
+`.env` file as well as in the backend/ `.env` file  and install the backend dependencies in a Python environment:
 
 ```sh
 python -m pip install fastapi "uvicorn[standard]" sqlalchemy httpx python-dotenv riotwatcher
