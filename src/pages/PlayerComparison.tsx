@@ -275,7 +275,6 @@ function PlayerComparison() {
           <span>LevelUp<span>.</span>gg</span>
         </Link>
         <nav aria-label='Main navigation'>
-          <Link to='/'>Home</Link>
           <Link to='/champions'>Champions</Link>
           <Link className='selected' to='/comparison'>Player Comparison</Link>
         </nav>
@@ -286,8 +285,10 @@ function PlayerComparison() {
 
       <main className='leaderboard-main'>
         <section className='leaderboard-intro'>
-          <span className='leaderboard-eyebrow'>PLAYER COMPARISON</span>
+          <br></br>
           <h1>Who’s climbing higher?</h1>
+          <br></br>
+          <br></br>
           <p>Search two Riot IDs to compare their recent performance side by side.</p>
         </section>
 

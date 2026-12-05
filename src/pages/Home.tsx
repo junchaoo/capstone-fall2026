@@ -2,6 +2,7 @@ import './Home.css';
 import backgroundVideo from '../assets/gameplay.mov';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth, logout } from '../auth';
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 
 function Home() {
   const navigate = useNavigate();
@@ -17,10 +18,10 @@ function Home() {
         </div>
 
         <nav aria-label='Main navigation'>
-          <Link to='/comparison'>Player Comparison</Link>
+          <Link to='/comparison'>Player Comparison {!loggedIn && <LockOutlinedIcon sx={{ fontSize: 14, verticalAlign: 'middle' }} />} </Link>
           <Link to='/leaderboard'>Leaderboard</Link>
-          <Link to='/pro'>Esports</Link>
-          <Link to='/streamer'>Community</Link>
+          <Link to='/pro'>Esports {!loggedIn && <LockOutlinedIcon sx={{ fontSize: 14, verticalAlign: 'middle' }} />} </Link>
+          <Link to='/streamer'>Community {!loggedIn && <LockOutlinedIcon sx={{ fontSize: 14, verticalAlign: 'middle' }} />} </Link>
           <Link to='/champions'>Champions</Link>
           <Link to='/items'>Items</Link>
           {loggedIn ? (

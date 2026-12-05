@@ -17,7 +17,7 @@ const mutedText = '#9aa0b4';
 const officialChannels = streamers.filter((s) => s.kind === 'official');
 const creators = streamers.filter((s) => s.kind === 'creator');
 
-// How many creators speak each language, biggest group first
+//How many creators speak each language, biggest group first
 const languageCounts = creators.reduce<Record<string, number>>((counts, s) => {
     counts[s.language] = (counts[s.language] ?? 0) + 1;
     return counts;
@@ -27,7 +27,7 @@ const languageOptions = [
     ...Object.keys(languageCounts).sort((a, b) => languageCounts[b] - languageCounts[a] || a.localeCompare(b)),
 ];
 
-// Text box look (same idea as the login form)
+//Text box look (same idea as the login form)
 const fieldSx = {
     '& .MuiOutlinedInput-root': {
         backgroundColor: 'rgba(255,255,255,0.04)',
@@ -50,11 +50,11 @@ export default function Streamers() {
 
     const selectedChannel = streamers.find((s) => s.twitch === channel) ?? officialChannels[0];
 
-    // Twitch only plays an embed
+    //Twitch only plays an embed
     const parent = window.location.hostname;
     const embedSrc = `https://player.twitch.tv/?channel=${selectedChannel.twitch}&parent=${parent}&muted=true&autoplay=false`;
 
-    // Search matches the creator's name or Twitch channel name
+    //Search matches the creator name or Twitch channel name
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
         return creators.filter((s) => {
