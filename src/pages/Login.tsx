@@ -45,13 +45,13 @@ export default function Login(){
     const navigate = useNavigate();
     const location = useLocation();
 
-    // Back to the page that asked for a login or the profile
+    //back to the page that asked for a login or the profile
     const afterLogin = (location.state as { from?: string } | null)?.from ?? '/profile';
     // Form field values
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
 
-    // Sign up state 
+    //sign up state 
     const [signupEmail, setSignupEmail] = useState('');
     const [signupPassword, setSignupPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -59,17 +59,17 @@ export default function Login(){
     const [mode, setMode] = useState<'signin' | 'signup'> ('signin');
     const [visible, setVisible] = useState(true);
 
-    // Error message + loading state (for the submit button spinner)
+    // Error message 
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
 
-    // Info message (used by "Forgot password?" until reset is built)
+    //info message 
     const [notice, setNotice] = useState('');
 
-    // Show/hide password (the eye icon)
+    //show/hide password 
     const [showPassword, setShowPassword] = useState(false);
 
-    // "Stay signed in" checkbox value
+    //stay signed in checkbox
     const [staySignedIn, setStaySignedIn] = useState(false);
 
     //video toggle states 
@@ -312,6 +312,11 @@ export default function Login(){
                     >
                         {isSignIn ? 'SIGN IN' : 'SIGN UP'}
                     </Typography>
+                    {(location.state as { from?: string } | null)?.from && (
+                        <Alert severity='info' sx={{ mb: 2 }}>
+                            Log in to view that page.
+                        </Alert>
+                    )}
 
                     {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
                     {notice && <Alert severity="info" sx={{ mb: 2 }}>{notice}</Alert>}
