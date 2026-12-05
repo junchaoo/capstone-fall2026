@@ -1,24 +1,21 @@
+from sqlalchemy import Column, Integer, String, Boolean, Float
 from database import Base
-from sqlalchemy import Boolean, Column, Float, ForeignKey, Integer, String
-
 
 class Player(Base):
     __tablename__ = "players"
-
-    puuid = Column(String, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True, index=True)
+    puuid = Column(String, unique=True, index=True)
     game_name = Column(String, index=True)
-    tag_line = Column(String)
+    tag_line = Column(String, index=True)
     summoner_level = Column(Integer, default=0)
-
 
 class MatchRecord(Base):
     __tablename__ = "match_records"
-
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True, index=True)
     match_id = Column(String, index=True)
-    puuid = Column(String, ForeignKey("players.puuid"), index=True)
+    puuid = Column(String, index=True)
     queue_id = Column(Integer, nullable=True)
-    champion_name = Column(String)
+    champion_name = Column(String, index=True)
     outcome = Column(String)
     win = Column(Boolean)
     kills = Column(Integer)
@@ -28,14 +25,18 @@ class MatchRecord(Base):
     items_json = Column(String)
     game_mode = Column(String)
     game_duration_seconds = Column(Integer)
-    cs_total = Column(Integer, nullable=True)
-    cs_per_min = Column(Float, nullable=True)
-    vision_score = Column(Integer, nullable=True)
-    role_played = Column(String, nullable=True)
+    cs_total = Column(Integer)
+    cs_per_min = Column(Float)
+    vision_score = Column(Integer)
+    role_played = Column(String, index=True)
     primary_style = Column(Integer, nullable=True)
     keystone_id = Column(Integer, nullable=True)
     sub_style = Column(Integer, nullable=True)
 
+    summoner1_id = Column(Integer, nullable=True)
+    summoner2_id = Column(Integer, nullable=True)
+    runes_json = Column(String, nullable=True)
+    skill_order_json = Column(String, nullable=True)
 
 class ChampionRankingSnapshot(Base):
     __tablename__ = "champion_ranking_snapshots"
