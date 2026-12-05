@@ -3,8 +3,7 @@ from database import Base
 
 class Player(Base):
     __tablename__ = "players"
-    id = Column(Integer, primary_key=True, index=True)
-    puuid = Column(String, unique=True, index=True)
+    puuid = Column(String, primary_key=True, index=True)
     game_name = Column(String, index=True)
     tag_line = Column(String, index=True)
     summoner_level = Column(Integer, default=0)

@@ -22,6 +22,10 @@ def migrate_match_record_columns(db_engine):
         "primary_style": "INTEGER",
         "keystone_id": "INTEGER",
         "sub_style": "INTEGER",
+        "summoner1_id": "INTEGER",
+        "summoner2_id": "INTEGER",
+        "runes_json": "VARCHAR",
+        "skill_order_json": "VARCHAR",
     }
     existing = {column["name"] for column in inspect(db_engine).get_columns("match_records")}
     with db_engine.begin() as connection:

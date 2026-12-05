@@ -218,13 +218,19 @@ def get_or_fetch_player(region: str, game_name: str, tag_line: str, db: Session 
         except ApiError as err:
             print(f"[RIOT API WARNING] {err}")
 
-        db_player = models.Player(
-            puuid=account["puuid"],
-            game_name=account["gameName"],
-            tag_line=account["tagLine"],
-            summoner_level=level,
-        )
-        db.add(db_player)
+        db_player = db.get(models.Player, account["puuid"])
+        if db_player:
+            db_player.game_name = account["gameName"]
+            db_player.tag_line = account["tagLine"]
+            db_player.summoner_level = level or db_player.summoner_level
+        else:
+            db_player = models.Player(
+                puuid=account["puuid"],
+                game_name=account["gameName"],
+                tag_line=account["tagLine"],
+                summoner_level=level,
+            )
+            db.add(db_player)
         db.commit()
         db.refresh(db_player)
     except ApiError as err:
