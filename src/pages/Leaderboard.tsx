@@ -60,6 +60,14 @@ const headCellSx = {
 
 const bodyCellSx = { color: '#fff', borderBottom: `1px solid ${borderColor}` };
 
+const PROFILE_REGIONS: string[] = ['NA'];
+
+const canOpenProfile = (p: { tag: string; region: string }) =>
+    p.tag !== '' && PROFILE_REGIONS.includes(p.region);
+
+const profileUrl = (p: { name: string; tag: string; region: string }) =>
+    `/profile?gameId=${encodeURIComponent(`${p.name}#${p.tag}`)}&region=${p.region}`;
+
 export default function Leaderboard() {
     const navigate = useNavigate();
 
@@ -282,7 +290,18 @@ export default function Leaderboard() {
                                 No Ranked Solo/Duo rank found in {lookup.region}. Check the region tab, or they may be unranked.
                             </Typography>
                         )}
+                        {canOpenProfile(lookup) && (
+                            <Button onClick={() => navigate(profileUrl(lookup))} sx={{ mt: 2, color: accentColor, fontWeight: 600 }}>
+                                View full profile
+                            </Button>
+                        )}
                     </Box>
+                )}
+
+                {region !== 'NA' && (
+                    <Typography sx={{ color: '#6b7186', fontSize: 13, mb: 1.5 }}>
+                        Profile pages are available for North America players for now.
+                    </Typography>
                 )}
 
                 {/* Ranking table */}
@@ -327,7 +346,13 @@ export default function Leaderboard() {
                                         return (
                                             <TableRow
                                                 key={e.id}
+                                                tabIndex={canOpenProfile(e) ? 0 : -1}
+                                                onClick={() => canOpenProfile(e) && navigate(profileUrl(e))}
+                                                onKeyDown={(ev) => {
+                                                    if (ev.key === 'Enter' && canOpenProfile(e)) navigate(profileUrl(e));
+                                                }}
                                                 sx={{
+                                                    cursor: canOpenProfile(e) ? 'pointer' : 'default',
                                                     backgroundColor: medal ? 'rgba(217,184,114,0.04)' : 'transparent',
                                                     transition: 'background-color 0.2s ease',
                                                     '&:hover': { backgroundColor: 'rgba(255,255,255,0.05)' },
@@ -358,7 +383,7 @@ export default function Leaderboard() {
                                                         </Typography>
                                                     )}
                                                 </TableCell>
-
+                                                
                                                 {/* Player name + tag */}
                                                 <TableCell sx={bodyCellSx}>
                                                     <Typography component="span" sx={{ fontWeight: 700 }}>
