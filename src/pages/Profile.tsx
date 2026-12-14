@@ -3,7 +3,6 @@ import KeyboardArrowDownRounded from '@mui/icons-material/KeyboardArrowDownRound
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import SummonersRiftMatchCard from '../SummonersRiftMatchCard';
-import type { SummonersRiftMatch } from '../match';
 import { summarizePositions } from './profilePositions';
 import { getMatchCategory, type MatchCategory } from './profileMatchCategories';
 import { summarizeWinPatterns } from './profileWinPatterns';
@@ -12,6 +11,10 @@ import './Profile.css';
 import { useAuth } from '../auth';
 import { useLinkedAccount } from '../api/me';
 import LinkRiotAccount from '../components/LinkRiotAccount';
+import { fetchMatches } from '../riotAPI';
+import ArenaMatchCard from '../ArenaMatchCard';
+import { type MatchSummary, type SummonersRiftMatch } from '../match';
+
 type JsonRecord = Record<string, unknown>;
 
 type MatchItem = {
@@ -396,6 +399,7 @@ function toSummonersRiftMatch(
   loadout?: SpellLoadout,
   runeAssets?: RuneAssetLookup,
   spellAssets?: Map<number, SpellAssetEntry>,
+  extra?: SummonersRiftMatch,
 ): SummonersRiftMatch {
   const { kills, deaths, assists } = parseKdaParts(match.kda);
   const gameDuration = parseDurationSeconds(match.duration);
@@ -520,15 +524,15 @@ function toSummonersRiftMatch(
     itemIconUrls,
     teamPosition: position,
     visionScore: match.vision ?? 0,
-    gameEndTimestamp: Date.now(),
+    gameEndTimestamp: extra?.gameEndTimestamp ?? Date.now(),
     summonerSpellIconUrls: [spell1Url, spell2Url],
     questItemIconUrl: slotCandidateItem?.icon ?? null,
     cs: parseCsCount(match.cs),
     keystoneIconUrl,
     secondaryTreeIconUrl,
-    champLevel: 1,
-    players: [],
-    teamKills: 0,
+    champLevel: extra?.champLevel ?? 1,
+    players: extra?.players ?? [],
+    teamKills: extra?.teamKills ?? 0,
     itemTooltips,
     questItemTooltip: slotCandidateItem?.name ?? '',
     summonerSpellTooltips: [spell1Name, spell2Name],
@@ -561,6 +565,7 @@ function numericValue(value: unknown): number | null {
   }
   return null;
 }
+
 
 function metric(record: JsonRecord | null, keys: string[]): number | null {
   return numericValue(firstValue(record, keys));
@@ -642,7 +647,7 @@ function parseMatch(value: unknown): ProfileMatch | null {
     const name = typeof rune?.name === 'string' ? rune.name : id !== null ? `ID ${id}` : '—';
     return { name, id };
   });
-
+  
   const keystoneId =
     metric(match, ['keystone_id', 'keystoneId', 'primary_perk_id', 'perk0']) ??
     parsedRunes[1]?.id ??
@@ -902,6 +907,22 @@ function Profile() {
   const [teammates, setTeammates] = useState<LoadState<Teammate[]>>({ status: 'idle' });
   const [timelines, setTimelines] = useState<Record<string, LoadState<TimelineEvent[]>>>({});
   const [matchLoadouts, setMatchLoadouts] = useState<Record<string, SpellLoadout>>({});
+  const [matchExtras, setMatchExtras] = useState<Record<string, MatchSummary>>({});
+
+  
+useEffect(() => {
+  const puuid = profile?.puuid;
+  if (!puuid) return;
+  let cancelled = false;
+  fetchMatches(puuid, PROFILE_MATCH_LIMIT)
+    .then((list) => {
+      if (cancelled) return;
+      setMatchExtras(Object.fromEntries(list.map((m) => [m.matchId, m])));
+    })
+    .catch((reason) => console.warn('Match extras unavailable:', reason));
+  return () => { cancelled = true; };
+}, [profile?.puuid]);
+
   const [runeAssets, setRuneAssets] = useState<RuneAssetLookup>({
     perks: new Map(),
     styles: new Map(),
@@ -1483,11 +1504,23 @@ function Profile() {
                 })}
               </div>
               <div className='profile-match-list'>
-                {visibleMatches.map((match, index) => (
-                  <article className='profile-match-entry' key={match.id || `${match.champion}-${index}`}>
-                    <SummonersRiftMatchCard
-                      match={toSummonersRiftMatch(match, matchLoadouts[match.id], runeAssets, spellAssets)}
-                    />
+                {visibleMatches.map((match, index) => {
+  const extra = matchExtras[match.id];
+  return (
+    <article className='profile-match-entry' key={match.id || `${match.champion}-${index}`}>
+      {extra?.kind === 'arena' ? (
+        <ArenaMatchCard match={extra} />
+      ) : (
+        <SummonersRiftMatchCard
+          match={toSummonersRiftMatch(
+            match,
+            matchLoadouts[match.id],
+            runeAssets,
+            spellAssets,
+            extra?.kind === 'summonersRift' ? extra : undefined,
+          )}
+        />
+      )}
                     <div className='profile-match-details'>
                       <p>CS/min: {match.csPerMin ?? '—'} · Vision: {match.vision ?? '—'} · Runes: {match.runes.join(' / ')}</p>
                       <details>
@@ -1501,8 +1534,8 @@ function Profile() {
                         ) : <p>{timelines[match.id]?.status === 'error' ? 'Timeline unavailable.' : 'Loading timeline…'}</p>}
                       </details>
                     </div>
-                  </article>
-                ))}
+                  </article> );
+                })}
                 {!matches.length && (
                   <p className='profile-empty-state'>
                     {loading ? 'Loading recent matches…' : 'No recent matches are available.'}

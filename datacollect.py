@@ -251,6 +251,7 @@ def harvest_high_elo_data(
                             summoner2_id=s_player.get("summoner2Id"),
                             runes_json=json.dumps(all_perks),
                             skill_order_json=json.dumps(skill_orders_by_pid.get(p_id, [])),
+                            champLevel = s_player.get("champLevel")
                         )
                         db.add(new_match)
 

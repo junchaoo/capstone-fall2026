@@ -37,7 +37,7 @@ First Time setup after cloning repo:
   cd ..
 
 
-Running the site (You need three terminals):
+Running the site (You need four terminals):
 
 Terminal 1:
 
@@ -50,7 +50,13 @@ Terminal 2:
   venv\Scripts\activate
   uvicorn main:app --reload --port 8001
 
-Terminal 3:
+Terminal 3: (match cards)
+
+  cd backend
+  venv\Scripts\activate
+  uvicorn App:app --reload --port 5000
+
+Terminal 4:
 
   npm run dev
 

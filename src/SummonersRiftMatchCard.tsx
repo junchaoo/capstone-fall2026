@@ -26,6 +26,7 @@ interface SummonersRiftMatchCardProps
     450: 'ARAM',
     480: 'Swiftplay',
     710: 'Ranked 5s',
+    1750: 'Arena'
   };
 
 export default function SummonersRiftMatchCard({ match }: SummonersRiftMatchCardProps) 

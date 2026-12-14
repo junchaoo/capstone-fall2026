@@ -283,7 +283,7 @@
   white-space: nowrap;
 }
 
-@container (max-width: 520px) {
+@container (max-width: 680px) {
   .match-card {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas: 'champion result' 'stats build' 'players players';
@@ -295,7 +295,7 @@
   }
 }
 
-@container (max-width: 300px) {
+@container (max-width: 680px) {
   .match-card {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'champion' 'result' 'stats' 'build' 'players';

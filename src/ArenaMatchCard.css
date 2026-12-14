@@ -1,13 +1,69 @@
-.match-card--arena {
-  grid-template-columns: minmax(100px, 1fr) minmax(55px, .6fr) minmax(75px, .7fr) auto;
-  grid-template-areas: 'champion result stats augments' 'items items items teams';
+.match-card.arena-card
+{
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 10px;
+  max-height: none;
+}
+
+.arena-card__top
+{
+  display: flex;
+  align-items: center;
+  gap: 75px;
+}
+
+.arena-card .match-card__champion-col
+{
+  width: auto;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.arena-card .match-card__champion-row
+{
+  margin-left: 0;
+}
+
+.arena-card .arena-card__augments
+{
+  margin-left: 30px;
+  margin-top: 0;
+  align-self: center;
+}
+
+.arena-card .arena-card__items
+{
+  margin-left: 0;
+}
+
+.arena-card .match-card__queue
+{
+  position: static;
+  line-height: 1.2;
+  margin-bottom: 2px;
+}
+
+.arena-card .match-card__champion
+{
+  margin-top: 0;
+}
+
+.match-card.arena-card
+{
+  gap: 6px;
+  padding-top: 8px;
+  padding-bottom: 8px;
 }
 
 .arena-card__augments,
 .arena-card__items {
   display: grid;
-  grid-template-columns: repeat(3, 28px);
+  grid-template-columns: repeat(3, 28px) ;
   gap: 5px;
+
 }
 
 .arena-card__augments {
@@ -33,12 +89,15 @@
 .arena-card__augment--rarity-1 { border-color: #dfbd4d; }
 .arena-card__augment--rarity-2 { border-color: #bb60f8; }
 
-.arena-card__items {
+.arena-card__items 
+{
   grid-area: items;
 }
 
 .arena-card__item {
   border-radius: 5px;
+  width: 30px;
+  height: 30px;
 }
 
 .arena-card__item--prismatic {
@@ -49,7 +108,7 @@
 .arena-card__teams {
   grid-area: teams;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
   min-width: 0;
 }

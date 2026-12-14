@@ -20,22 +20,42 @@ export default function ArenaMatchCard({ match }: { match: ArenaMatch })
   const kda = match.deaths === 0 ? 'Perfect' : ((match.kills + match.assists) / match.deaths).toFixed(2);
 
   return (
-    <div className={`match-card match-card--arena ${match.win ? 'match-card--win' : 'match-card--loss'}`}>
+    <div className={`match-card arena-card ${match.win ? 'match-card--win' : 'match-card--loss'}`}>
 
+      <div className="arena-card__top">
       {/* mode, champion, match date */}
       <div className="match-card__champion-col">
         <span className="match-card__queue">Arena</span>
 
-        <div className="match-card__champion-row match-card__champion-row--solo">
-          <div className="match-card__portrait">
-            <img src={match.championIconUrl} alt={match.championName} className="match-card__champion" />
-            <span className="match-card__level">{match.champLevel}</span>
-          </div>
+      <div className="match-card__champion-row match-card__champion-row--solo">
+        <div className="match-card__portrait">
+          <img src={match.championIconUrl} alt={match.championName} className="match-card__champion" />
+          <span className="match-card__level">{match.champLevel}</span>
         </div>
 
-        <span className="match-card__champion-name">{match.championName}</span>
-        <span className="match-card__date">{timeAgo(match.gameEndTimestamp)}</span>
+        {/* augments: always 6 slots, right of the portrait */}
+        <div className="arena-card__augments">
+          {match.augments.map((aug, i) =>
+          {
+            if (!aug) return <div key={i} className="arena-card__augment arena-card__augment--blank" />;
+
+            return aug.iconUrl ? (
+              <img
+                key={i}
+                src={aug.iconUrl}
+                alt={aug.name}
+                title={augmentTitle(aug.name, aug.description)}
+                className={`arena-card__augment arena-card__augment--rarity-${aug.rarity}`}
+              />
+            ) : (
+              <div key={i} title={augmentTitle(aug.name, aug.description)} className="arena-card__augment arena-card__augment--unknown"></div>
+            );
+          })}
+        </div>
       </div>
+      <span className="match-card__champion-name">{match.championName}</span>
+      <span className="match-card__date">{timeAgo(match.gameEndTimestamp)}</span>
+    </div>
 
       {/* placement and match duration */}
       <div className="match-card__info arena-card__info">
@@ -51,25 +71,6 @@ export default function ArenaMatchCard({ match }: { match: ArenaMatch })
         <span className="match-card__kda-ratio">{kda} KDA</span>
       </div>
 
-      {/* augments: always 6 slots */}
-      <div className="arena-card__augments">
-        {match.augments.map((aug, i) =>
-        {
-          if (!aug) return <div key={i} className="arena-card__augment arena-card__augment--blank" />;
-
-          return aug.iconUrl ? (
-            <img
-              key={i}
-              src={aug.iconUrl}
-              alt={aug.name}
-              title={augmentTitle(aug.name, aug.description)}
-              className={`arena-card__augment arena-card__augment--rarity-${aug.rarity}`}
-            />
-          ) : (
-            <div key={i} title={augmentTitle(aug.name, aug.description)} className="arena-card__augment arena-card__augment--unknown"></div>
-          );
-        })}
-      </div>
 
       {/* items, prismatics are highlighted */}
       <div className="arena-card__items">
@@ -86,6 +87,7 @@ export default function ArenaMatchCard({ match }: { match: ArenaMatch })
             <div key={i} className="arena-card__item arena-card__item--empty" />
           )
         )}
+      </div>
       </div>
 
       {/* teams, ordered by placement */}
